@@ -1,3 +1,5 @@
+"""WebSocket 클라이언트 관리 및 메시지 전송"""
+
 import asyncio
 import logging
 from dataclasses import dataclass

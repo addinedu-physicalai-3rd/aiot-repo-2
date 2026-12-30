@@ -1,4 +1,4 @@
-# 환경 변수 관리 및 MQTT, InfluxDB 설정
+""" 환경 변수 관리 및 MQTT, InfluxDB 설정 """
 
 import os
 from dotenv import load_dotenv

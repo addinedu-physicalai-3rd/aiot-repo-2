@@ -1,4 +1,4 @@
-"""MQTT 구독 및 재연결."""
+"""MQTT 구독 및 재연결 """
 
 import asyncio
 import logging
