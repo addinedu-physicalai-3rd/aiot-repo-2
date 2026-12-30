@@ -1,0 +1,8 @@
+
+# 환기 권장 기준 (섭씨, 상대습도 %)
+import os
+
+
+VENTILATION_TEMPERATURE_C = float(os.getenv("VENTILATION_TEMPERATURE_C", "28"))
+VENTILATION_HUMIDITY_PERCENT = float(os.getenv("VENTILATION_HUMIDITY_PERCENT", "70"))
+VENTILATION_PUBLISH_STATUS = os.getenv("VENTILATION_PUBLISH_STATUS", "false").lower() == "true"
