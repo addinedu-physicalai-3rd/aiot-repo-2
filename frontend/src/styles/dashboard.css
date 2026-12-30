@@ -1,0 +1,259 @@
+/* 대시보드 공통 색상, 메뉴, 주요 지표와 시설 카드의 기본 배치 */
+:root{font-family:Pretendard,"Noto Sans CJK KR","Malgun Gothic",system-ui,sans-serif;color:#202e2c;background:#f1f5f3;font-synthesis:none;
+  /* 큰 카드에는 외곽선을, 카드 안의 관련 데이터에는 옅은 배경을 사용한다. */
+  --line: #c8d7cf;
+  --divider: #e1eae5;
+  --surface: #f2f6f4;
+  --card-shadow: 0 2px 5px #163e2c08;
+  --muted: #52675c;
+  --green: #245d47;
+}
+*{box-sizing:border-box}button,a{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #ca943b;outline-offset:2px}button{color:inherit}h1,h2,h3,p{margin:0}button svg,a svg{flex:none}.shell{min-height:100vh;display:grid;grid-template-columns:210px minmax(0,1fr)}aside{background:#142b29;color:#e2eee4;display:flex;flex-direction:column;padding:31px 16px;position:sticky;top:0;height:100dvh}.brand{display:flex;align-items:center;gap:11px;font-size:25px;letter-spacing:-1.4px;font-weight:680;padding:0 8px}.brand-icon{background:#c9eea3;color:#244330;border-radius:9px;width:35px;height:35px;display:grid;place-items:center}.workspace{display:flex;gap:11px;align-items:center;border-bottom:1px solid #35504a;padding:19px 8px;margin:31px 0 28px;font-size:13px;font-weight:650}.workspace>svg{color:#b3c9bd}.workspace small{display:block;font-weight:400;color:#a4b6ad;font-size:11px;margin-top:4px}.nav-label{color:#a2b8ac;font-size:11px;margin:0 12px 9px}.shell nav{display:grid;gap:5px}nav a{display:flex;align-items:center;gap:12px;color:#c2d1c7;text-decoration:none;padding:12px;border-radius:7px;font-size:14px}nav a.active{background:#d0eeb4;color:#213f31;font-weight:700}nav a:hover:not(.active){background:#23413b}.aside-foot{margin-top:auto;border-top:1px solid #35504a;padding:18px 8px 0;display:flex;align-items:center;gap:9px;color:#adbfaf;font-size:12px}main{min-width:0}header{height:62px;background:#fcfdfb;border-bottom:1px solid var(--divider);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,3.2vw,56px)}header>div,.update,.map-link,.hero p,.toolbar small,.more,.action,.pill{display:inline-flex;align-items:center;gap:7px}header>div{font-size:12px;color:var(--muted)}header b{color:#293b32;font-weight:600}.pill{font-size:11px;line-height:1.5;font-weight:650;padding:4px 9px;border-radius:20px;background:#e9f2ed;color:#32694f}.pill.demo{background:#f7efda;color:#79591b}.pill.warn{background:#fff0d0;color:#744f14}.pill.alert{background:#fce6de;color:#963b25}.content{max-width:1600px;margin:auto;padding:24px clamp(18px,3.2vw,56px) 46px}.page-title,.section-head,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}.page-title{margin:0 0 19px}.kicker,.map-label{font:700 10px/1.6 ui-monospace,monospace;letter-spacing:.15em}.kicker{color:#537561;margin-bottom:3px}h1{font-size:clamp(25px,2.5vw,38px);letter-spacing:-.065em;line-height:1.35}.update,.section-head small,.toolbar small{color:var(--muted);font-size:12px}.map-label{color:#cbe9ab;display:flex;align-items:center;gap:8px}.map-label span{display:inline-block;width:17px;height:2px;background:#bde89d}.hero h2{font-size:26px;letter-spacing:-.055em;margin:3px 0 12px}
+/* 층·기간·모드 전환 시 선택된 버튼만 밝게 띄운다. */
+.seg {
+  display: inline-flex; gap: 3px; padding: 4px; background: #e4ece7; border-radius: 10px;
+}
+.seg button {
+  border: 0; border-radius: 7px; background: transparent; padding: 6px 14px;
+  color: var(--muted); font-size: 13px; font-weight: 650;
+}
+.seg:not(.dark) button[aria-pressed=true] {
+  color: #185037; background: #fff; box-shadow: 0 1px 4px #153c2a24;
+}
+.seg:not(.dark) button[aria-pressed=false]:enabled:hover { background: #ffffff80; }
+.seg.dark { background: #102a27; }
+.seg.dark button{color:#c3cec6;font-size:12px;padding:4px 13px}.seg.dark button[aria-pressed=true]{background:#cae9ac;color:#253b2d}.hero p{display:flex;font-size:12px;color:#c4d6c8;margin:12px 0 7px}.map-link,.more{background:none;border:0;padding:0;font-size:12px;font-weight:600;color:#366349}.map-link{color:white}.section-head{margin:21px 0 10px}.section-head h2{font-size:18px;letter-spacing:-.055em}.metrics,.mini-grid,.details-grid,.lower{display:grid;gap:12px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.metric, .device, .panel, .chart, .control-panel, .vent-card, .emergency-exit {
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--card-shadow);
+}
+.metric{padding:15px 17px}.metric div,.device-head{display:flex;align-items:center;justify-content:space-between}.metric div>span{color:var(--muted);font-weight:600;font-size:13px}.metric i,.iconbox{width:30px;height:30px;display:grid;place-items:center;border-radius:8px}.purple{color:#6b5790;background:#f0ecf7}.amber{color:#9d6a28;background:#faf0df}.blue{color:#3b708b;background:#e9f1f5}.green,.iconbox{color:#3c7158;background:#eaf3eb}.red{color:#a43a28;background:#fbe6e1}.metric strong{display:block;font-size:28px;letter-spacing:-.055em;margin:5px 0;line-height:1.35;font-variant-numeric:tabular-nums}.metric em{font-size:15px;font-style:normal;font-weight:550;color:var(--muted)}.metric small,.device-head small,.event small{color:var(--muted);font-size:11px}.lower{grid-template-columns:minmax(0,1.4fr) minmax(270px,1fr);gap:20px}.mini-grid,.details-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.device{padding:13px 14px}.device h3{font-size:13px;margin:12px 0 5px;letter-spacing:-.035em}.device strong{font-size:16px;letter-spacing:-.035em}.danger{color:#a23a2b}.panel{padding:2px 15px}.event{display:flex;gap:9px;align-items:center;padding:14px 0;border-bottom:1px solid var(--divider)}.event:last-child{border:0}.event-dot{width:7px;height:7px;border-radius:100%;background:#68a388;flex:none}.event-dot.warn{background:#e4ac50}.event-dot.alert{background:#d4654c}.event-main{flex:1}.event b,.event small{display:block}.event b{font-size:13px}.event small{margin-top:3px}.event time{font:11px ui-monospace,monospace;color:#68786f}.empty,.notice{padding:16px;font-size:14px;color:var(--muted)}.notice{margin-bottom:16px;background:#fff0d4}.toolbar{margin:14px 0 20px;flex-wrap:wrap}.detail{padding:20px}.detail h3{font-size:17px}.detail strong{font-size:24px}.detail dl{border-block:1px solid var(--line);padding:10px 0;margin:16px 0}.detail dl div{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;gap:8px}.detail dt{color:var(--muted)}.detail dd{margin:0;text-align:right}.action{background:#eaf2e8;border:1px solid #cfdfce;padding:7px 9px;border-radius:5px;font-size:12px;color:#365b42}.action:hover{background:#d8e9ce}.full .event{padding:16px 6px}.full time{min-width:105px;text-align:right}
+/* 화면 너비에 따른 메뉴와 카드 배치 조정 */
+@media(min-width:1600px){.device{padding:20px}}
+@media(max-width:1100px){.shell{grid-template-columns:170px minmax(0,1fr)}aside{padding-inline:10px}.lower{grid-template-columns:1fr 1fr;gap:14px}.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:12px}.details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px){.shell{display:block}aside{position:static;height:auto;padding:11px 16px;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}.brand{font-size:20px;padding:0;gap:6px}.brand-icon{width:29px;height:29px}.workspace,.nav-label,.aside-foot{display:none}.shell nav{display:flex;gap:3px}nav a{font-size:12px;padding:8px;gap:4px}nav a svg{width:15px}header{height:45px}.content{padding-top:18px}.lower{grid-template-columns:1fr}.mini-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:540px){aside{flex-wrap:wrap;gap:10px}.shell nav{width:100%}nav a{flex:1;justify-content:center}.page-title{align-items:start}.update{font-size:10px;margin-top:6px}.metrics,.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.details-grid{grid-template-columns:1fr}.section-head h2{font-size:17px}.full time{min-width:auto;max-width:70px}.event{gap:6px}.section-head{margin-top:18px}}
+
+/* 센서 그래프와 RFID 등록 양식 및 사용자 목록 */
+.chart-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.chart{grid-column:span 2;padding:14px 16px 9px;min-width:0}.chart:nth-child(-n+2){grid-column:span 3}.chart-head,.reg-tools,.reg-row,.row-actions,.registry h2,.chart-values{display:flex;align-items:center;gap:8px}.chart-head{justify-content:space-between}.chart-head h3,.registry h2{margin:0;font-size:16px}.chart small,.registry small{color:var(--muted);font-size:12px}.chart-values{font-size:13px;color:var(--muted);gap:18px;margin:8px 0}
+.chart-values b{font-size:22px;color:#213c2f}.chart-values i{font-size:12px;font-style:normal;font-weight:600}.chart svg{display:block;width:100%;height:100px}.chart svg text{font:10px system-ui;fill:#617367}.reg-tools{flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}.search{display:flex;align-items:center;gap:5px}.search input{width:155px}.reg-row{border-top:1px solid var(--divider);padding:13px 0;flex-wrap:wrap}.reg-row>div:first-child{flex:1;min-width:110px;overflow-wrap:anywhere}.reg-row code{display:block;font-size:12px;color:var(--muted);margin-top:3px}.row-actions{flex-wrap:wrap}.delete-check{flex-basis:100%;font-size:13px}.form-status{grid-column:1/-1;font-size:14px;color:#28583c}.registry-list .seg button{padding:5px 8px}
+/* 좁은 화면에 맞춘 RFID 양식과 그래프 배치 */
+
+@media(max-width:640px){.chart-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chart,.chart:nth-child(-n+2){grid-column:span 1}.chart:nth-child(2){grid-column:span 2;grid-row:1}.chart{padding:10px}.chart-head{align-items:start;flex-direction:column;gap:1px}.shell nav a{font-size:11px;padding:6px 2px}.shell nav{flex-wrap:wrap}.chart-values{gap:12px}}
+
+/* 통합 개요와 화재 감지 카드에서 공유하는 1층 비상문 상태와 조작 버튼 */
+.emergency-exit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px 17px;
+  font-size: 14px;
+}
+.detail .emergency-exit {
+  border-width: 1px 0 0; box-shadow: none;
+  border-radius: 0;
+  padding: 14px 0 0;
+}
+.exit-status, .exit-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exit-status svg { color: var(--green); }
+.exit-status span {
+  background: #eef1ef;
+  color: #526259;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 16px;
+  padding: 4px 10px;
+}
+.exit-status .exit-open { background: #dff4dc; color: #255936; }
+.exit-buttons button {
+  background: var(--green);
+  color: white;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.exit-buttons button:hover:enabled { background: #193e30; }
+.exit-buttons button:disabled {
+  color: #68756c;
+  background: #f2f5f2;
+  border-color: var(--line);
+  cursor: default;
+}
+.emergency-exit small { flex-basis: 100%; color: #a23a2b; }
+@media (max-width: 420px) {
+  .emergency-exit { padding: 12px; gap: 8px; }
+  .exit-buttons button { padding-inline: 12px; }
+}
+
+/* 건물과 층별 단면을 같은 카메라 영역에서 전환한다. */
+.hero {
+  display: grid;
+  grid-template-columns: clamp(230px, 26%, 290px) minmax(0, 1fr);
+  border-radius: 14px;
+  overflow: hidden;
+  color: white;
+  background: #183532;
+}
+.hero-text { padding: 23px 20px 23px 28px; }
+.hero .seg button { padding: 6px 13px; }
+.map-status { display: grid; margin: 12px 0; font-size: 13px; }
+.map-status div {
+  display: flex; justify-content: space-between; gap: 6px; color: #c0d3cc;
+  padding: 4px 0;
+}
+.map-status dd { margin: 0; color: #ebf6e8; font-weight: 650; }
+.map-status .map-alarm, .map-alarm dd { color: #ffad97; }
+.map-link { color: #cbefa5; }
+.map-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.map-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 108px;
+  padding: 6px 7px;
+  background: #274942;
+  border: 1px solid #577668;
+  border-radius: 6px;
+  color: #ebf6e8;
+  font-size: 12px;
+  font-weight: 600;
+}
+.map-tag:hover { background: #365d53; }
+.map-stage {
+  position: relative;
+  min-height: clamp(305px, 26vw, 390px);
+  background:
+    radial-gradient(ellipse at center, #456d5d88, transparent 72%),
+    linear-gradient(90deg, #183532, transparent 20%),
+    repeating-linear-gradient(30deg, #7296861a 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(-30deg, #7296861a 0 1px, transparent 1px 26px);
+}
+.map-view { position: absolute; inset: 0; cursor: grab; }
+.map-view:active { cursor: grabbing; }
+.map-view canvas { display: block; }
+.map-hint { position: absolute; left: 16px; bottom: 15px; font-size: 11px; color: #c2d8ce; pointer-events: none; }
+.view-actions {
+  position: absolute;
+  bottom: 12px;
+  right: 14px;
+  display: flex;
+  gap: 3px;
+  background: #112927e0;
+  padding: 3px;
+  border: 1px solid #546e62;
+  border-radius: 8px;
+}
+.view-actions button {
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  border-radius: 5px;
+  width: 32px;
+  height: 32px;
+}
+.view-actions button:hover { background: #395d51; }
+@media (max-width: 680px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .hero-text { padding: 16px 18px 0; }
+  .hero h2 { font-size: 21px; }
+  .hero .seg { float: right; margin-top: -45px; }
+  .hero .seg button { padding: 6px 10px; }
+  .map-status { grid-template-columns: repeat(2, 1fr); column-gap: 18px; font-size: 12px; margin: 10px 0; }
+  .map-stage { min-height: clamp(235px, 66vw, 310px); }
+  .map-view { bottom: 32px; }
+  .view-actions { bottom: 7px; }
+}
+@media (max-width: 360px) {
+  .hero .seg { float: none; margin: 0; }
+  .map-status { gap: 5px 10px; }
+}
+
+/* 사용자 목록에서 등록 창을 열고 태그와 이름을 차례로 확인한다. */
+.registry .panel { padding: 20px; }
+.registry-head, .registry h2, .registry .primary, .uid-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.registry-head, .uid-label { justify-content: space-between; }
+.registry-head { margin-bottom: 6px; }
+.registry .reg-tools { margin-top: 20px; }
+.registry input {
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 9px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.registry .primary, .registry .remove {
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 14px;
+  font-size: 13px;
+}
+.registry .primary { background: var(--green); color: white; }
+.registry .primary:disabled { background: #e7ece7; color: #657168; cursor: default; }
+.registry .remove { background: #faeee9; color: #873d22; }
+.registry .form-status:not(:empty) { margin-top: 12px; }
+.card-dialog {
+  width: min(390px, calc(100% - 28px));
+  padding: 24px;
+  color: inherit;
+  border: 0;
+  border-radius: 15px;
+  box-shadow: 0 20px 65px #0a272439;
+}
+.card-dialog::backdrop { background: #10262180; }
+.card-dialog form { display: grid; gap: 17px; margin-top: 18px; font-size: 14px; }
+.card-dialog input { width: 100%; margin-top: 6px; }
+.card-dialog input:read-only { background: #f4f7f4; }
+.card-dialog input:focus { outline: 2px solid #458362; outline-offset: 1px; }
+.card-dialog input#rfid-uid { font-family: ui-monospace, monospace; }
+.card-reader {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  background: #edf5ec;
+  color: #275f45;
+  padding: 18px 10px;
+  border-radius: 10px;
+}
+.card-reader button { background: white; }
+.card-dialog .row-actions { justify-content: flex-end; }
+
+/* 부품 이름은 모형과 함께 움직이며 카메라 드래그를 가로채지 않는다. */
+.map-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.map-view[data-labels="false"] .map-labels { display: none; }
+.map-labels span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  background: #132c35d9;
+  color: white;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.view-actions button[aria-pressed="true"] { background: #395d51; color: #d0eeb4; }
+@media (max-width: 520px) {
+  .map-labels span { font-size: 10px; padding: 1px 4px; }
+}

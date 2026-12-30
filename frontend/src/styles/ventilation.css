@@ -1,0 +1,97 @@
+/* 가동 여부는 팬 아이콘과 출력 막대로, 제어 중인 공간은 짙은 배경으로 표시한다. */
+.ventilation { font-variant-numeric: tabular-nums; word-break: keep-all; }
+.ventilation .section-head { margin-top: 0; flex-wrap: wrap; row-gap: 4px; }
+.ventilation .section-head h2 { margin-bottom: 3px; }
+.vent-cards, .vent-settings { display: grid; gap: 12px; }
+.vent-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(264px, 30%)), 1fr)); }
+.vent-card {
+  --track: #e9efeb; --blade: #378066;
+  padding: 15px 17px; min-width: 0; text-align: left;
+}
+.vent-card:enabled:hover { border-color: #73a78a; }
+.vent-card:disabled { position: relative; cursor: not-allowed; background: #fbfcfb; }
+.vent-card[aria-pressed=true] {
+  --track: #476860; --blade: #caf39f; --muted: #c2d8cf;
+  background: linear-gradient(125deg, #173632, #235449);
+  color: white; border-color: #1b433b;
+}
+.vent-line, .vent-reading, .vent-foot span, .vent-power, .vent-actions {
+  display: flex; align-items: center; gap: 8px;
+}
+.vent-line { justify-content: space-between; flex-wrap: wrap; }
+.vent-card b { font-size: 15px; letter-spacing: -.035em; }
+.vent-card small { display: block; font-size: 12px; color: var(--muted); }
+.vent-card > .vent-line:first-child { padding-bottom: 6px; }
+.vent-card .vent-line:first-child small { margin-top: 2px; font-size: 11px; }
+.vent-reading { gap: 10px; margin: 12px 0 9px; }
+.vent-reading strong { font-size: 28px; letter-spacing: -.04em; line-height: 1.25; }
+.vent-reading strong span { font-size: 16px; margin-left: 2px; }
+.vent-reading small { margin-left: auto; }
+.vent-rotor { display: grid; place-items: center; background: var(--track); color: var(--muted); width: 38px; height: 38px; border-radius: 50%; }
+.vent-rotor.active { color: var(--blade); }
+.vent-track, .vent-track span { display: block; height: 5px; border-radius: 4px; background: var(--track); }
+.vent-track span { background: var(--blade); }
+.vent-foot { margin-top: 13px; font-size: 12px; }
+.vent-foot span { gap: 4px; }
+.vent-sensors { color: var(--muted); }
+.vent-sensors svg + svg { margin-left: 12px; }
+.vent-foot span:last-child { color: var(--blade); font-weight: 650; }
+@keyframes ventilate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .vent-rotor.active svg { animation: ventilate var(--turn) linear infinite; }
+  .vent-track span { transition: width .25s; }
+}
+
+/* 공간 선택에 맞춰 수동 제어와 정책 편집기를 함께 보여 준다. */
+.vent-settings {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 385px), 1fr));
+  margin-top: 16px; scroll-margin-top: 14px;
+}
+.vent-settings:focus-visible { outline: 2px solid #ca943b; outline-offset: 3px; border-radius: 13px; }
+.vent-settings .control-panel { display: flex; flex-direction: column; }
+.vent-manual select {
+  border: 1px solid var(--line); border-radius: 7px; color: inherit;
+  font: inherit; font-size: 13px; background: white; padding: 7px 8px;
+}
+.vent-option { padding: 12px 0; }
+.vent-option + .vent-option { padding-bottom: 18px; border-bottom: 1px solid var(--divider); }
+.vent-manual b, .vent-output strong { font-size: 14px; font-weight: 600; }
+.vent-power { font-size: 13px; font-weight: 600; color: var(--green); }
+.vent-power button {
+  border: none; border-radius: 15px; width: 44px; padding: 3px;
+  background: #869990;
+}
+.vent-power button::before {
+  content: ''; display: block; width: 20px; height: 20px; background: white;
+  border-radius: 50%; box-shadow: 0 1px 3px #152d263b;
+}
+.vent-power button[aria-checked=true] { background: var(--green); }
+.vent-power button[aria-checked=true]::before { transform: translateX(18px); }
+.vent-power button:disabled { opacity: .6; cursor: default; }
+.vent-output { display: block; margin-top: 15px; }
+.vent-output input[type=range] {
+  display: block; padding: 0; margin: 9px 0 0;
+  height: 24px; width: 100%; accent-color: var(--green); cursor: pointer;
+}
+.vent-output input[type=range]:disabled { cursor: default; }
+.vent-manual .subtext { margin: 5px 0 18px; }
+.vent-preview {
+  --track: #41635b; --blade: #c5ef9f; --muted: #c2d8cf;
+  padding: 16px 18px; border-radius: 10px; background: #193935; color: white; margin-top: auto;
+}
+.vent-preview small { color: #d3e4da; font-size: 12px; }
+.vent-preview .vent-reading { margin: 16px 0; }
+
+/* 자동 환기 임계값과 재실 인원 보정 단위를 같은 양식으로 검증한다. */
+.vent-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin: 16px 0; }
+.vent-fields label { display: flex; flex-direction: column; justify-content: space-between; gap: 7px; font-weight: 550; font-size: 13px; }
+.vent-fields label:last-child { grid-column: 1 / -1; }
+.vent-fields input[type=number] { width: 100%; font: inherit; font-size: 14px; }
+.vent-stages {
+  display: grid; grid-template-columns: repeat(3, 1fr); padding: 11px 0;
+  font-size: 12px; text-align: center; background: #edf6ef; color: #28543f; border-radius: 10px;
+}
+.vent-stages span + span { border-left: 1px solid #d4e0d9; }
+.vent-stages b { font-size: 14px; }
+.vent-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: auto; padding-top: 16px; font-size: 13px; color: var(--green); }
+.vent-actions span { flex: 1 1 140px; }

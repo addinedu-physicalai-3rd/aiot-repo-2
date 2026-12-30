@@ -1,0 +1,124 @@
+/* 독립 메뉴와 개요에서 각 장치 화면으로 가는 링크 */
+aside { overflow-y: auto; }
+nav a { white-space: nowrap; }
+.alarm-dot { width: 8px; height: 8px; background: #ff6951; border-radius: 50%; margin-left: auto; }
+a.map-link, a.more, .device h3 a { text-decoration: none; }
+.device h3 a { color: var(--green); }
+a.map-link:hover, a.more:hover, .device h3 a:hover { text-decoration: underline; }
+.lower .details-grid { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
+.lower .toolbar { margin: 16px 0 10px; }
+.control-layout { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(300px,1fr); gap: 16px; }
+.control-panel { padding: clamp(16px,1.8vw,24px); min-width: 0; }
+/* 패널 제목은 아이콘 배경과 여백으로 본문과 구분한다. */
+.control-panel h2 { display: flex; align-items: center; gap: 9px; font-size: 18px; letter-spacing: -.04em; }
+.control-panel h2 > svg {
+  flex: none; width: 32px; height: 32px; padding: 6px; border-radius: 10px;
+  color: var(--green); background: #e8f3ec;
+}
+.control-panel h2 .pill { margin-left: auto; letter-spacing: 0; font-size: 12px; }
+.readings { margin: 10px 0 16px; padding: 2px 14px; background: var(--surface); border-radius: 10px; }
+.readings div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; }
+.readings dt { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; }
+.readings dt svg { width: 16px; height: 16px; }
+.readings dd { margin: 0; font-size: 18px; font-weight: 650; }
+.solid { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: white; background: var(--green); padding: 10px 15px; border: 0; border-radius: 7px; font-size: 13px; font-weight: 600; }
+.solid:hover:enabled { background: #174935; }
+.solid:disabled, .map-tag:disabled { opacity: .48; cursor: default; }
+.subtext { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 10px 0 0; }
+.door-actions { display: flex; gap: 8px; margin-bottom: 8px; }
+.door-actions .map-tag { min-width: 0; flex: 1; }
+.door-map .hero-text > .map-tag { width: 100%; }
+.door-map .map-tag { padding-block: 9px; }
+.door-map .map-status div { padding-block: 8px; }
+.door-map .map-link { margin-top: 8px; }
+
+/* 두 층을 잇는 승강로와 도착 직후 양쪽으로 열리는 문 */
+.lift-scene { background: radial-gradient(ellipse at 50% 40%, #315a51, #173532 80%); border-radius: 13px; padding: 22px 26px; }
+.shaft { width: min(100%,350px); position: relative; margin: 22px auto; background: linear-gradient(90deg,transparent calc(50% - 66px),#0e2929 calc(50% - 66px) calc(50% + 66px),transparent calc(50% + 66px)); }
+.landing { height: 126px; display: flex; align-items: center; border-bottom: 1px solid #73978880; color: #9db4ae; font: 600 19px ui-monospace,monospace; }
+.landing:first-child { border-top: 1px solid #73978880; }
+.landing.here { color: #d4f8a4; }
+.cabin { position: absolute; left: calc(50% - 52px); bottom: 8px; width: 104px; height: 110px; background: #52786a; border-radius: 6px 6px 0 0; padding: 5px 9px 0; transition: transform 2.5s ease-in-out; }
+.cabin span { display: block; margin: 0 auto 5px; width: 38px; font: 700 13px/19px ui-monospace,monospace; text-align: center; color: #d4faa0; background: #153830; border-radius: 3px; }
+.lift-panels { display: flex; gap: 2px; height: 81px; overflow: hidden; background: linear-gradient(#243c37, #95b3a6); }
+.lift-panels::before, .lift-panels::after { content: ''; flex: 1; transition: transform .55s ease; background: linear-gradient(120deg, #e3ede7, #94ada7); }
+.cabin.open .lift-panels::before { transform: translateX(-92%); }
+.cabin.open .lift-panels::after { transform: translateX(92%); }
+
+/* 적외선 추이, 경계값 양식과 화재 시연 상태 */
+.ir-chart { display: block; width: 100%; margin: 4px 0 20px; }
+.ir-chart text { font: 13px system-ui; fill: #52685f; }
+.ir-number { display: flex; align-items: baseline; gap: 6px; font-size: 38px; font-weight: 700; margin-top: 14px; }
+.ir-number small, .ir-number span { font-size: 12px; font-weight: 500; color: var(--muted); }
+.ir-number span { margin-left: auto; color: #a14e34; }
+.ir-number span::before { content: ''; display: inline-block; width: 20px; border-top: 2px dashed #ca5b38; vertical-align: middle; margin-right: 6px; }
+.threshold, .button-row, .filters, .log-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.threshold { font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+.threshold .subtext { width: 100%; margin: 0; }
+.control-panel input, .filters select, .filters label { border: 1px solid var(--line); padding: 9px; background: white; border-radius: 7px; color: inherit; font: 13px system-ui; height: 39px; }
+.threshold input { flex: 1; min-width: 65px; width: 80px; }
+.button-row { margin: 20px 0; }
+.button-row button { min-height: 40px; flex: 1; justify-content: center; white-space: nowrap; }
+.alarm-button { background: #a53d28; }
+.alarm-button:hover:enabled { background: #8a321d; }
+.command { padding: 14px 16px; background: var(--surface); border-radius: 9px; font-size: 13px; line-height: 1.7; }
+.command small { color: var(--muted); font-size: 12px; }
+
+/* 화면과 CSV에서 동일한 순서로 이벤트 정보를 표시한다. */
+.log-head { justify-content: space-between; }
+.filters { margin: 22px 0 18px; }
+.filters label { display: flex; align-items: center; flex: 1; gap: 8px; color: var(--muted); min-width: 190px; }
+.filters input[type=search] { width: 100%; min-width: 0; border: none; padding: 0; height: 28px; }
+.filters .more { padding: 8px 4px; }
+.log-panel table { border-spacing: 0; width: 100%; text-align: left; font-size: 13px; }
+.log-panel th, .log-panel td { padding: 14px 12px; }
+.log-panel th { background: var(--surface); font-size: 12px; font-weight: 650; color: #435e50; }
+.log-panel th:first-child { border-radius: 9px 0 0 9px; }
+.log-panel th:last-child { border-radius: 0 9px 9px 0; }
+@media (min-width: 681px) {
+  .log-panel tbody tr + tr td { border-top: 1px solid var(--divider); }
+  .log-panel tbody tr:hover { background: #f7faf8; }
+}
+.log-panel td:first-child { font-weight: 600; }
+.log-panel td:nth-child(-n+2) { overflow-wrap: anywhere; }
+.log-panel td:nth-child(n+3), .log-panel th { white-space: nowrap; }
+.log-panel td:nth-child(3) { font-variant-numeric: tabular-nums; color: var(--muted); }
+@media(max-width: 1020px) {
+  .control-layout { grid-template-columns: 1fr; }
+  .lift-scene { padding-block: 14px; }
+  .shaft { margin: 10px auto; }
+}
+@media(max-width: 780px) {
+  aside { flex-wrap: wrap; }
+  .shell nav { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
+  .shell nav a { justify-content: center; padding: 9px 2px; font-size: 12px; }
+  .alarm-dot { margin-left: 0; }
+}
+@media(max-width: 680px) {
+  .door-map .map-status { grid-template-columns: 1fr; }
+  .door-map .hero-text { padding-bottom: 12px; }
+  .log-panel thead { display: none; }
+  .log-panel table, .log-panel tbody, .log-panel tr { display: block; }
+  /* 좁은 화면에서는 같은 기록의 항목을 하나의 배경으로 묶는다. */
+  .log-panel tr { background: var(--surface); border-radius: 10px; padding: 6px 14px; }
+  .log-panel tr + tr { margin-top: 12px; }
+  .log-panel td { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: right; padding: 7px 0; }
+  .log-panel td:first-child { color: var(--green); font-weight: 700; }
+  .log-panel td::before { content: attr(data-label); color: var(--muted); white-space: nowrap; font-weight: 400; }
+  .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .filters label { grid-column: 1 / -1; }
+  .filters input[type=date] { grid-column: 1 / -1; grid-row: 3; width: 100%; }
+  .filters .more { justify-self: end; }
+  .ir-chart text { font-size: 16px; }
+  .filters select, .filters input[type=date] { flex: 1; min-width: 0; }
+  .lower .toolbar { flex-direction: column; align-items: start; }
+}
+@media(max-width: 380px) {
+  .shell nav a { font-size: 11px; }
+  .shell nav a svg { display: none; }
+  .control-panel h2 { font-size: 16px; }
+  .log-head button { padding-inline: 8px; font-size: 12px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .cabin, .lift-panels::before, .lift-panels::after { transition: none; }
+}

@@ -1,0 +1,78 @@
+/* 요약 카드와 추이·구역별 패널 */
+.climate { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; font-variant-numeric: tabular-nums; }
+.climate .climate-summary { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.climate-summary .metric i { flex: none; }
+.climate-layout { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(324px,1fr); gap: 16px; }
+.climate-heading, .climate-legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.climate-heading { justify-content: space-between; }
+.climate-heading .seg button { padding: 6px 11px; }
+.climate-trends { display: flex; flex-direction: column; }
+.climate-trends select { align-self: flex-start; border-radius: 7px; padding: 7px 9px; color: inherit; font: 13px system-ui; background: white; border: 1px solid var(--line); margin: 16px 0; }
+.climate-legend { font-size: 12px; line-height: 1.6; gap: 6px 15px; color: var(--muted); }
+.climate-legend span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: currentColor; border-radius: 50%; }
+.climate-legend b { font-size: 14px; margin-left: 2px; }
+
+/* 그래프의 눈금과 선택점은 컨테이너 폭에 따라 위치만 달라진다. */
+.climate-plot { position: relative; cursor: crosshair; touch-action: pan-y; flex: 1; margin: 24px 10px 30px 39px; min-height: 195px; font-size: 11px; }
+.climate-plot.dual { margin-right: 32px; }
+.climate-plot:focus-visible, .climate-trends select:focus-visible { outline: 2px solid #ca943b; outline-offset: 4px; }
+.climate-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.climate-gridline { position: absolute; width: 100%; border-top: 1px solid var(--divider); }
+.climate-gridline span { position: absolute; right: calc(100% + 8px); top: 0; transform: translateY(-50%); }
+.climate-gridline span + span { right: auto; left: calc(100% + 8px); }
+.climate-axis { position: absolute; top: calc(100% + 11px); left: -10px; right: -10px; display: flex; justify-content: space-between; color: var(--muted); }
+.climate-cursor { position: absolute; height: 100%; border-left: 1px dashed #6e857a; }
+.climate-cursor i { position: absolute; width: 11px; height: 11px; border: 2px solid white; border-radius: 50%; transform: translate(-55%,-50%); }
+
+/* 구역별 상태 목록 및 센서 상세 표 */
+.climate-zones { display: flex; flex-direction: column; gap: 14px; }
+.climate-zone {
+  flex: 1; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 15px 16px; gap: 14px; border-radius: 12px; background: var(--surface);
+  text-decoration: none; color: inherit;
+}
+a.climate-zone:hover, a.climate-zone:focus-visible { background: #e7f2eb; }
+.climate-zone-head, .climate-zone-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.climate-zone-head .pill:not(.warn) { background: #dceee3; }
+.climate-readings {
+  display: grid; grid-template-columns: 1fr 1fr 1.2fr; margin: 0;
+  text-align: center;
+}
+.climate-readings > div + div { border-left: 1px solid #d4e0d9; }
+.climate-readings dt { font-size: 12px; color: var(--muted); }
+.climate-readings dd { margin: 3px 0 0; font-size: 16px; letter-spacing: -.025em; font-weight: 650; }
+.climate-zone-foot { font-size: 13px; color: var(--muted); }
+.climate-zone-foot span { display: inline-flex; align-items: center; gap: 5px; }
+a.climate-zone .climate-zone-foot span:last-child { color: var(--green); font-weight: 650; }
+.climate-data { overflow-x: auto; }
+.climate-data table { margin-top: 15px; }
+.climate-data .pill.idle { background: #eff2ef; color: var(--muted); }
+.climate-data.log-panel td:nth-child(3) { color: inherit; }
+@media (max-width: 1200px) {
+  .climate .climate-summary { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .climate-summary .metric { grid-column: span 2; }
+  .climate-summary .metric:nth-child(n+4) { grid-column: span 3; }
+}
+@media (max-width: 1030px) {
+  .climate-layout { grid-template-columns: minmax(0,1fr); }
+}
+@media (min-width: 681px) and (max-width: 1030px) {
+  .climate-data.log-panel td, .climate-data.log-panel th { padding: 10px 6px; }
+}
+@media (max-width: 610px) {
+  .climate .climate-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .climate .climate-summary .metric { grid-column: span 1; }
+  .climate .climate-summary .metric:last-child { grid-column: span 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .climate-summary .metric:last-child div { gap: 8px; flex-direction: row-reverse; }
+  .climate-summary .metric:last-child small { margin-left: auto; }
+  .climate-summary .metric:last-child strong { font-size: 21px; margin: 0; }
+  .climate-summary .metric div > span { font-size: 12px; }
+  .climate-summary .metric i { width: 24px; height: 24px; }
+  .climate-legend time { flex-basis: 100%; }
+  .climate-plot { margin-left: 30px; }
+  .climate-plot.dual { margin-right: 23px; }
+  .climate-axis span:nth-child(even) { display: none; }
+  .climate-zone { padding: 13px 10px; font-size: 14px; }
+  .climate-readings dd { font-size: 14px; }
+  .climate-zone .pill { padding: 3px 7px; }
+}

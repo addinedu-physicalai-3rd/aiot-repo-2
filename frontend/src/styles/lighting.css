@@ -1,0 +1,65 @@
+/* 운영 중인 사무실 요약과 공간별 조명 카드 */
+.light-monitor { font-variant-numeric: tabular-nums; }
+.light-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.light-head { flex-wrap: wrap; }
+.light-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: start; }
+.light-room.control-panel { padding: 16px 18px; }
+.light-bulb { flex: none; display: grid; place-items: center; width: 37px; height: 37px; border-radius: 11px; color: #74817a; background: #eef1ef; }
+.is-lit .light-bulb { background: #fff2cd; color: #996511; }
+.is-lit .light-bulb svg { fill: #ffda70; }
+.light-title { margin-right: auto; }
+.light-title h3 { font-size: 16px; letter-spacing: -.04em; }
+.light-title small, .light-mode small { color: var(--muted); font-size: 11px; }
+.light-power { display: flex; gap: 6px; align-items: center; font-weight: 600; color: var(--muted); font-size: 12px; background: transparent; padding: 8px 0; border: 0; flex: none; }
+.light-power span { display: block; width: 38px; border-radius: 99px; padding: 3px; background: #a3afa7; }
+.light-power span::after { display: block; content: ''; width: 16px; height: 16px; border-radius: 50%; background: white; }
+.light-power[aria-checked=true] { color: var(--green); }
+.light-power[aria-checked=true] span { background: var(--green); }
+.light-power[aria-checked=true] span::after { transform: translateX(16px); }
+.light-sensors { display: grid; grid-template-columns: 1fr 1fr; border-radius: 10px; background: var(--surface); padding: 12px 0; margin-top: 14px; font-size: 11px; color: var(--muted); }
+.light-sensors > div { padding: 0 14px; }
+.light-sensors > div + div { border-left: 1px solid #d4e0d9; }
+.light-sensors span { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 12px; }
+.light-sensors b { color: #202e2c; font-size: 17px; }
+
+/* 점검 중에도 공간 이름과 장치 ID는 가리지 않는다. */
+.light-room[aria-disabled=true] { position: relative; background: #fbfcfb; }
+.light-power:disabled { opacity: .4; cursor: not-allowed; }
+
+/* 주변 조도 테스트 및 직접 밝기 조절 */
+.light-room details { color: var(--muted); font-size: 11px; padding: 10px 0; margin-bottom: 8px; }
+.light-room summary { cursor: pointer; display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.light-room summary::-webkit-details-marker { display: none; }
+.light-room details[open] svg { transform: rotate(180deg); }
+.light-level { font-size: 12px; color: var(--muted); }
+.light-level b { font-size: 15px; margin-left: 4px; color: var(--green); }
+.light-level strong { color: #202e2c; }
+.light-room input[type=range] { display: block; width: 100%; height: 20px; background: transparent; border: none; padding: 0; margin: 5px 0; cursor: pointer; accent-color: var(--green); }
+.light-mode { margin-top: 9px; }
+.light-mode .seg button { font-size: 12px; padding: 4px 12px; }
+
+/* 오늘의 시간대별 출력과 제어 이력 */
+.light-history { margin-top: 16px; }
+.light-history .event:last-child { padding-bottom: 0; }
+.light-plot { position: relative; display: flex; height: 164px; margin: 24px 0 26px 30px; font-size: 11px; color: var(--muted); }
+.light-plot > span { position: absolute; width: 100%; border-top: 1px solid var(--divider); }
+.light-plot > span small { position: absolute; font-size: 11px; right: calc(100% + 8px); transform: translateY(-50%); }
+.light-plot > div { flex: 1; position: relative; display: flex; align-items: flex-end; justify-content: center; }
+.light-plot i { width: 65%; min-height: 2px; border-radius: 4px 4px 0 0; background: #569071; }
+.light-plot > div:hover i { background: var(--green); }
+.light-plot > div small { font-size: 11px; position: absolute; white-space: nowrap; top: calc(100% + 8px); }
+
+@media (max-width: 940px) {
+  .light-monitor .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 620px) {
+  .light-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 540px) {
+  .light-monitor .metric i { flex: none; width: 24px; height: 24px; }
+  .light-monitor .metric div > span { font-size: 12px; }
+  .light-monitor .metric strong { font-size: 24px; }
+  .light-room.control-panel { padding: 14px; }
+  .light-head .seg { width: 100%; }
+  .light-head .seg button { flex: 1; }
+}

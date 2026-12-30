@@ -1,0 +1,17 @@
+/* 좁은 화면에서는 장비별로 한 줄씩 배치하고 각 수치의 단위를 함께 유지한다. */
+.overview-equipment {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 16px;
+}
+.overview-equipment a { color: inherit; text-decoration: none; }
+.overview-equipment a:hover { border-color: #8cac96; background: #fbfdfa; }
+.overview-equipment a[href="#lighting"] h2 > svg:first-child { color: #996511; background: #faf0df; }
+.overview-equipment h2 > svg:last-child {
+  margin-left: auto; background: none; width: 18px; height: 18px; padding: 0; color: var(--muted);
+}
+.overview-equipment .subtext { margin-top: 6px; }
+.overview-equipment dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 0; }
+.overview-equipment dt { color: var(--muted); font-size: 12px; }
+.overview-equipment dd { margin: 4px 0 0; font-size: 16px; font-weight: 650; white-space: nowrap; }
+@media (max-width: 450px) {
+  .overview-equipment dl { grid-template-columns: repeat(2, 1fr); }
+}
