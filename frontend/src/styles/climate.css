@@ -76,3 +76,22 @@ a.climate-zone .climate-zone-foot span:last-child { color: var(--green); font-we
   .climate-readings dd { font-size: 14px; }
   .climate-zone .pill { padding: 3px 7px; }
 }
+
+.climate-filter, .climate-filter label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+.climate-filter { margin-bottom: 16px; }
+.climate-filter label { font-weight: 600; }
+.climate-filter select {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 12px;
+  max-width: 65vw;
+}

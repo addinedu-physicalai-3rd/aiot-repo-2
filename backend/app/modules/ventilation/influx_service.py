@@ -7,10 +7,13 @@ from datetime import datetime
 
 from ...infrastructure.mqtt import config
 from ...infrastructure.database.influxdb import query_tables, write_point
-from ...infrastructure.database.mysql import mysql_cursor
+from .mysql_service import device_location, list_device_locations
 from ...infrastructure.websocket.manager import websocket_manager
 
 logger = logging.getLogger(__name__)
+
+OPTIONAL_FIELDS = ("co2", "people", "fan_speed")
+FIELD_FILTER = ' or '.join(f'r._field == "{name}"' for name in ("temperature", "humidity", *OPTIONAL_FIELDS))
 
 TREND_WINDOWS = {
     "1h": "1m",
@@ -45,13 +48,14 @@ async def latest_sensor_data(query_api, floor=None, room=None):
     query = f'''
 from(bucket: {flux_string(config.INFLUX_BUCKET)})
   |> range(start: -24h)
-  |> filter(fn: (r) => exists r.device_id and (r._field == "temperature" or r._field == "humidity"))
+  |> filter(fn: (r) => exists r.device_id and ({FIELD_FILTER}))
   |> group(columns: ["device_id", "_field"])
   |> sort(columns: ["_time"])
   |> last()
 '''
     tables = await query_tables(query_api, query)
     sensors = {}
+    field_times = {}
     for table in tables:
         for record in table.records:
             values = record.values
@@ -65,11 +69,17 @@ from(bucket: {flux_string(config.INFLUX_BUCKET)})
                 "humidity": None,
                 "measured_at": measured_at,
             })
+            field_times[device_id, record.get_field()] = measured_at
             sensor[record.get_field()] = record.get_value()
             if measured_at >= sensor["measured_at"]:
                 sensor["floor"] = values.get("floor")
                 sensor["room"] = values.get("room")
                 sensor["measured_at"] = measured_at
+    # 이전 메시지의 재실 인원이나 출력을 최신 측정값과 섞지 않는다.
+    for device_id, sensor in sensors.items():
+        for field in OPTIONAL_FIELDS:
+            if field_times.get((device_id, field)) != sensor["measured_at"]:
+                sensor[field] = None
     return sorted(
         (
             sensor for sensor in sensors.values()
@@ -78,30 +88,6 @@ from(bucket: {flux_string(config.INFLUX_BUCKET)})
         ),
         key=lambda sensor: sensor["device_id"],
     )
-
-
-async def list_device_floors(pool):
-    """등록된 장치의 층 정보를 조회합니다.
-
-    Args:
-        pool: MySQL 커넥션 풀
-
-    Returns:
-        list[str]: 등록된 층 목록
-    """
-    async with mysql_cursor(pool) as cursor:
-        await cursor.execute(
-            """
-            SELECT floor
-            FROM (
-                SELECT DISTINCT CAST(floor AS CHAR) AS floor
-                FROM device
-                WHERE floor IS NOT NULL AND TRIM(CAST(floor AS CHAR)) <> ''
-            ) AS floors
-            ORDER BY CAST(floor AS UNSIGNED), floor
-            """
-        )
-        return [str(row[0]) for row in await cursor.fetchall()]
 
 
 async def registered_sensor_data(query_api, pool, floor=None):
@@ -115,26 +101,7 @@ async def registered_sensor_data(query_api, pool, floor=None):
     Returns:
         list[dict]: 등록된 장치의 최신 센서 데이터 목록
     """
-    conditions = [
-        "floor IS NOT NULL",
-        "TRIM(CAST(floor AS CHAR)) <> ''",
-        "room IS NOT NULL",
-        "TRIM(CAST(room AS CHAR)) <> ''",
-    ]
-    parameters = []
-    if floor is not None:
-        conditions.append("CAST(floor AS CHAR) = %s")
-        parameters.append(floor)
-
-    async with mysql_cursor(pool) as cursor:
-        await cursor.execute(
-            "SELECT device_id, floor, room FROM device WHERE "
-            + " AND ".join(conditions)
-            + " ORDER BY floor, room, device_id",
-            tuple(parameters),
-        )
-        devices = await cursor.fetchall()
-
+    devices = await list_device_locations(pool, floor)
     if not devices:
         return []
 
@@ -147,6 +114,7 @@ async def registered_sensor_data(query_api, pool, floor=None):
             "room": str(room),
             "temperature": latest_by_device.get(str(device_id), {}).get("temperature"),
             "humidity": latest_by_device.get(str(device_id), {}).get("humidity"),
+            **{key: latest_by_device.get(str(device_id), {}).get(key) for key in OPTIONAL_FIELDS},
             "measured_at": latest_by_device.get(str(device_id), {}).get("measured_at"),
         }
         for device_id, device_floor, room in devices
@@ -172,12 +140,24 @@ async def environment_trend(query_api, period, floor=None, room=None):
     if room is not None:
         location_filters += f'  |> filter(fn: (r) => exists r.room and r.room == {flux_string(room)})\n'
     query = f'''
-from(bucket: {flux_string(config.INFLUX_BUCKET)})
+readings = from(bucket: {flux_string(config.INFLUX_BUCKET)})
   |> range(start: -{period})
-  |> filter(fn: (r) => exists r.device_id and (r._field == "temperature" or r._field == "humidity"))
+  |> filter(fn: (r) => exists r.device_id and ({FIELD_FILTER}))
 {location_filters}\
+readings
+  |> filter(fn: (r) => r._field != "people")
   |> group(columns: ["_field"])
   |> aggregateWindow(every: {window}, fn: mean, createEmpty: false)
+  |> yield(name: "averages")
+
+readings
+  |> filter(fn: (r) => r._field == "people" and exists r.room)
+  |> group(columns: ["floor", "room", "_field"])
+  |> sort(columns: ["_time"])
+  |> aggregateWindow(every: {window}, fn: last, createEmpty: false)
+  |> group(columns: ["_field", "_time"])
+  |> sum()
+  |> yield(name: "occupancy")
 '''
     tables = await query_tables(query_api, query)
     points = {}
@@ -191,24 +171,6 @@ from(bucket: {flux_string(config.INFLUX_BUCKET)})
             })
             point[record.get_field()] = record.get_value()
     return [points[timestamp] for timestamp in sorted(points)]
-
-
-async def device_location(pool, device_id):
-    """장치의 위치 정보를 조회합니다.
-
-    Args:
-        pool: MySQL 커넥션 풀
-        device_id (str): 장치 ID
-
-    Returns:
-        tuple[str, str] | None: (층, 방) 정보, 존재하지 않으면 None 반환
-    """
-    async with mysql_cursor(pool) as cursor:
-        await cursor.execute(
-            "SELECT floor, room FROM device WHERE device_id = %s",
-            (device_id,),
-        )
-        return await cursor.fetchone()
 
 
 async def influx_writer(queue, write_api, state, pool, on_stored=None):

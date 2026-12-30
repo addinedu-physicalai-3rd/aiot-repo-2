@@ -8,7 +8,7 @@ const spaces = [
 export const lightingRoomId = '201';
 export const canControlFan = room => room.id === '201';
 export const lightThreshold = 2000;
-const alertLimits = { tempMin: 18, tempMax: 28, humMin: 30, humMax: 70, co2Alert: 1000 };
+export const alertLimits = { tempMin: 18, tempMax: 28, humMin: 30, humMax: 70, co2Alert: 1000 };
 const ventilation = { co2Off: 800, co2On: 1000, medium: 1400, high: 1800, peopleStep: 10 };
 export const toPwm = percent => Math.round(percent * 255 / 100);
 
@@ -41,8 +41,8 @@ export function validFanPolicy(p) {
 
 export function warnings(room) {
   const list = [];
-  if (room.temp < room.tempMin || room.temp > room.tempMax) list.push('온도');
-  if (room.hum < room.humMin || room.hum > room.humMax) list.push('습도');
+  if (room.temp != null && (room.temp < room.tempMin || room.temp > room.tempMax)) list.push('온도');
+  if (room.hum != null && (room.hum < room.humMin || room.hum > room.humMax)) list.push('습도');
   if (room.co2 >= room.co2Alert) list.push('CO₂');
   return list;
 }

@@ -10,9 +10,9 @@ from pydantic import BaseModel
 from .influx_service import (
     environment_trend,
     latest_sensor_data,
-    list_device_floors,
     registered_sensor_data,
 )
+from .mysql_service import list_device_floors, list_device_rooms
 from .router import router as ventilation_router
 
 router = APIRouter()
@@ -28,7 +28,13 @@ class SensorReading(BaseModel):
     measured_at: datetime
 
 
-class RegisteredSensorReading(BaseModel):
+class OptionalMetrics(BaseModel):
+    co2: float | None = None
+    people: int | None = None
+    fan_speed: float | None = None
+
+
+class RegisteredSensorReading(OptionalMetrics):
     device_id: str
     floor: str
     room: str
@@ -52,7 +58,7 @@ class EnvironmentSummary(AverageReading):
     rooms: list[RoomSummary]
 
 
-class TrendPoint(BaseModel):
+class TrendPoint(OptionalMetrics):
     time: datetime
     temperature: float | None
     humidity: float | None
@@ -140,6 +146,15 @@ async def get_sensors(
 async def get_floors(request: Request):
     """모든 층 정보를 반환합니다."""
     return await list_device_floors(request.app.state.mysql_pool)
+
+
+@router.get("/api/rooms", response_model=list[dict[str, str]])
+async def get_rooms(
+    request: Request,
+    floor: str | None = Query(default=None, min_length=1, max_length=128),
+):
+    """등록된 층과 방 번호를 조회합니다. floor를 지정하면 해당 층만 반환합니다."""
+    return await list_device_rooms(request.app.state.mysql_pool, floor)
 
 
 @router.get("/api/device-sensors", response_model=list[RegisteredSensorReading])
