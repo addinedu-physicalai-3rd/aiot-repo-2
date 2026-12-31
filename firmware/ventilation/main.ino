@@ -1,9 +1,11 @@
-// 환경 및 환기 제어를 위한 메인 코드
 
-// ESP32 온습도 센서 데이터 MQTT 전송
-// - ESP32에서 온습도를 2초 간격으로 측정하고, 측정한 데이터를 JSON 형식으로 변환하여 
+
+// ESP32 온습도 및 공기질 센서 데이터 MQTT 전송
+// - ESP32에서 센서 데이터를 2초 간격으로 측정하고, JSON 형식으로 변환하여
 // Ubuntu PC의 Mosquitto MQTT Broker에 발행(Publish)하도록 구현한다.
 
+
+#include <Preferences.h>
 #include <WiFi.h>              // ESP32 Wi-Fi 네트워크 연결
 #include <AsyncMqttClient.h>   // MQTT Broker 연결 및 메시지 발행 및 구독 지원
 #include <DHT.h>               // DHT 온습도 센서 측정
@@ -11,9 +13,18 @@
 
 
 // ==========================================
-// 1. 온습도 센서 설정
+// 1. 센서 설정
 // ==========================================
 const int DHT_PIN = 15;  // GPIO35 is input-only; DHT requires bidirectional data.
+const int MQ135_PIN = 34;
+// MQ-135 AO → 10 kΩ → GPIO34 → 10 kΩ → GND 분압 회로 기준.
+// 센서 측정 회로 전압과 실제 분압비에 맞게 수정 후 다시 보정한다.
+constexpr float MQ135_SUPPLY_MV = 5000.0f;
+constexpr float MQ135_DIVIDER = 0.5f;
+Preferences calibration;
+float referenceRatio = NAN;
+float referencePpm = NAN;
+
 // 온습도 센서 종류
 #define DHT_TYPE DHT11 
 
@@ -33,7 +44,7 @@ const char* WIFI_PASSWORD = "201class2!";
 // 3. MQTT Broker 접속 정보
 // ==========================================
 const char* MQTT_HOST = "192.168.0.13";  // port mapping
-const int MQTT_PORT = 1883;
+const int MQTT_PORT = 1883;cd ..
 
 
 // MQTT Broker에 접속하는 ESP32 장치별로 고유한 클라이언트 ID를 설정한다. 
@@ -125,10 +136,57 @@ void onMqttDisconnect(AsyncMqttClientDisconnectReason reason) {
 }
 
 
+// 고정된 부하 저항에서 Rs/RL = Vc/Vout - 1.
+// 예열 후 기준 CO2 측정기 값을 시리얼 모니터에 입력한다 (예: CAL 420 + Enter).
+void handleCalibration() {
+    static String line;
+    while (Serial.available()) {
+        char c = Serial.read();
+        if (c != '\n' && c != '\r') {
+            if (line.length() < 64) line += c;
+            continue;
+        }
+        if (line.isEmpty()) continue;
+        float ppm;
+        char extra;
+        int fields = sscanf(line.c_str(), "CAL %f %c", &ppm, &extra);
+        line = "";
+        if (fields != 1 || !isfinite(ppm) || ppm <= 0) {
+            Serial.println("Usage: CAL <reference ppm>");
+            continue;
+        }
+        float mv = 0;
+        for (int i = 0; i < 32; ++i) mv += analogReadMilliVolts(MQ135_PIN);
+        mv /= 32;
+        if (mv < 150 || mv >= 3100 || mv >= MQ135_SUPPLY_MV * MQ135_DIVIDER) {
+            Serial.println("Calibration failed: check MQ-135 voltage");
+            continue;
+        }
+        float values[] = {MQ135_SUPPLY_MV * MQ135_DIVIDER / mv - 1, ppm};
+        if (calibration.putBytes("reference", values, sizeof(values)) != sizeof(values)) {
+            Serial.println("Calibration save failed");
+            continue;
+        }
+        referenceRatio = values[0];
+        referencePpm = ppm;
+        Serial.printf("Calibration saved: %.1f ppm at %.1f mV\n", ppm, mv);
+    }
+}
+
+// GeorgK/MQ135 CO2 곡선을 기준점에 맞춰 정규화한다. 다른 가스에도 반응한다.
+float estimateCO2(float mv) {
+    if (mv < 150 || mv >= 3100 || mv >= MQ135_SUPPLY_MV * MQ135_DIVIDER ||
+        !(referenceRatio > 0 && referencePpm > 0)) return NAN;
+    float ratio = MQ135_SUPPLY_MV * MQ135_DIVIDER / mv - 1;
+    return referencePpm * powf(referenceRatio / ratio, 2.769034857f);
+}
+
 // ==========================================
 // 7. MQTT 메시지 발행
 // ==========================================
-void publishSensorData(float temperature, float humidity) {
+void publishSensorData(float temperature, float humidity, int airQualityRaw, float ppm) {
+    char ppmJson[48] = "null";
+    if (isfinite(ppm)) snprintf(ppmJson, sizeof(ppmJson), "%.2f", ppm);
 
     char payload[256];
 
@@ -138,9 +196,12 @@ void publishSensorData(float temperature, float humidity) {
         sizeof(payload),
         "{\"device_id\":\"esp32-001\","
         "\"temperature\":%.2f,"
-        "\"humidity\":%.2f}",
+        "\"humidity\":%.2f,"
+        "\"air_quality_raw\":%d,\"co2_ppm_estimate\":%s}",
         temperature,
-        humidity
+        humidity,
+        airQualityRaw,
+        ppmJson
     );
 
     // MQTT Broker 연결 확인
@@ -159,7 +220,7 @@ void publishSensorData(float temperature, float humidity) {
 }
 
 // ==========================================
-// 8. 온습도 측정
+// 8. 센서 측정
 // ==========================================
 void readSensor() {
 
@@ -180,8 +241,16 @@ void readSensor() {
     Serial.print(humidity);
     Serial.println(" %");
 
+    int airQualityRaw = analogRead(MQ135_PIN);
+    Serial.printf("MQ-135 raw: %d\n", airQualityRaw);
+
+    float mv = analogReadMilliVolts(MQ135_PIN);
+    float ppm = estimateCO2(mv);
+    if (isfinite(ppm)) Serial.printf("Estimated CO2: %.2f ppm\n", ppm);
+    else Serial.printf("MQ-135: %.0f mV, check voltage and calibration\n", mv);
+
     // 측정 데이터 MQTT 전송
-    publishSensorData(temperature, humidity);
+    publishSensorData(temperature, humidity, airQualityRaw, ppm);
 }
 
 
@@ -194,6 +263,19 @@ void setup() {
 
     // 온습도 센서 초기화
     dht.begin();
+
+    pinMode(MQ135_PIN, INPUT);
+    analogReadResolution(12);
+    analogSetPinAttenuation(MQ135_PIN, ADC_11db);
+    float values[2];
+    if (calibration.begin("mq135", false) &&
+        calibration.getBytesLength("reference") == sizeof(values) &&
+        calibration.getBytes("reference", values, sizeof(values)) == sizeof(values)) {
+        referenceRatio = values[0];
+        referencePpm = values[1];
+    } else {
+        Serial.println("MQ-135 needs calibration: CAL <reference ppm>");
+    }
 
     // Wi-Fi 초기화 및 접속
     WiFi.mode(WIFI_STA);
@@ -216,6 +298,7 @@ void setup() {
 // 10. 메인 반복 처리
 // ==========================================
 void loop() {
+    handleCalibration();
 
     // Wi-Fi 연결 관리
     connectWiFi();
@@ -223,7 +306,7 @@ void loop() {
     // MQTT 연결 관리
     connectMQTT();
 
-    // 2초 간격으로 온습도 측정
+    // 2초 간격으로 센서 측정
     unsigned long currentTime = millis();
 
     if (currentTime - lastReadTime >= READ_INTERVAL) {
