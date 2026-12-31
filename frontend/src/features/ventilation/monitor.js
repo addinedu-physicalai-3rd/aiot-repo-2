@@ -2,7 +2,7 @@ import { alertLimits, warnings } from '../../data/rooms.js';
 
 export function reading(row) {
   return {
-    temp: row.temperature, hum: row.humidity, co2: row.co2,
+    temp: row.temperature, hum: row.humidity, co2: row.co2_ppm_estimate ?? row.co2,
     people: row.people, speed: row.fan_speed,
   };
 }

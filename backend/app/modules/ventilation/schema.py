@@ -9,5 +9,6 @@ class VentilationStatus(BaseModel):
     room: str | None
     temperature: float | None
     humidity: float | None
+    co2_ppm_estimate: float | None = None
     measured_at: datetime
     ventilation_recommended: bool | None
