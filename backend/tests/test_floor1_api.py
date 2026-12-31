@@ -14,8 +14,6 @@ from app.modules.floor1.main import MqttLink, create_app
 BASE = "/api/floor1"
 REG = BASE + "/rfid/registrations"
 WS = "/ws/floor1"
-AUTH = {"token": "test-only"}
-HEADERS = {"Authorization": "Bearer test-only"}
 
 
 async def connected(_mqtt, service):
@@ -32,48 +30,44 @@ class Floor1IntegrationTest(TestCase):
             yield MagicMock()
 
         # 외부 서비스는 열지 않고 기존 앱의 자동 등록과 수명주기를 그대로 실행한다.
-        self.enterContext(patch.dict(os.environ, FLOOR1_DB=":memory:", FLOOR1_API_TOKEN=AUTH["token"]))
+        self.enterContext(patch.dict(os.environ, FLOOR1_DB=":memory:"))
         self.enterContext(patch.object(main.config, "validate_config"))
         for name in ("influx_lifespan", "mysql_lifespan", "mqtt_lifespan"):
             self.enterContext(patch.object(main, name, resource))
         self.enterContext(patch.object(MqttLink, "run", connected))
         self.enterContext(patch.object(main, "registered_sensor_data", AsyncMock(return_value=[])))
         app = main.create_app()
-        with TestClient(app, headers=HEADERS) as client:
+        with TestClient(app) as client:
             self.assertEqual(client.get("/health").status_code, 200)
             self.assertTrue(client.get(BASE + "/status").json()["mqtt_connected"])
             with client.websocket_connect("/ws/environment") as old:
                 self.assertEqual(old.receive_json()["data"], {"sensors": []})
             with client.websocket_connect(WS) as new:
-                new.send_json(AUTH)
                 self.assertEqual(new.receive_json()["type"], "snapshot")
         self.assertFalse(hasattr(app.state, "floor1"))
 
 
 class Floor1ApiTest(TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, FLOOR1_DB=":memory:", FLOOR1_API_TOKEN=AUTH["token"]))
+        self.enterContext(patch.dict(os.environ, FLOOR1_DB=":memory:"))
         self.enterContext(patch.object(MqttLink, "run", connected))
         self.publish = self.enterContext(patch.object(MqttLink, "publish", new_callable=AsyncMock))
         app = create_app()
-        self.client = self.enterContext(TestClient(app, headers=HEADERS))
+        self.client = self.enterContext(TestClient(app))
         self.service = app.state.floor1
 
     def send(self, kind, **fields):
         # SQLite와 WebSocket은 서버가 실행 중인 루프에서만 사용한다.
         self.client.portal.call(self.service.ingest, kind, fields)
 
-    def test_auth_and_validation(self):
-        response = self.client.post(BASE + "/doors/entrance", json={"action": "open"},
-                                    headers={"Authorization": "Bearer invalid"})
-        self.assertEqual(response.status_code, 401)
+    def test_open_access_and_validation(self):
         with self.assertRaises(WebSocketDisconnect):
             with self.client.websocket_connect(WS, headers={"Origin": "https://other.invalid"}):
                 self.fail("허용되지 않은 Origin")
-        with self.client.websocket_connect(WS) as ws:
-            ws.send_json({"token": "invalid"})
-            with self.assertRaises(WebSocketDisconnect):
-                ws.receive_json()
+        # 다른 PC가 LAN 주소로 연 화면도 별도 설정 없이 연결한다.
+        lan = {"Host": "192.168.0.50:8000", "Origin": "http://192.168.0.50:5173"}
+        with self.client.websocket_connect(WS, headers=lan) as ws:
+            self.assertEqual(ws.receive_json()["type"], "snapshot")
         for threshold in (0, 1024, True, 3.14):
             self.assertEqual(self.client.put(BASE + "/fire/threshold",
                                              json={"threshold": threshold}).status_code, 422)
@@ -85,7 +79,6 @@ class Floor1ApiTest(TestCase):
         with (self.client.websocket_connect(WS) as dashboard,
               self.client.websocket_connect(WS + "?registration_id=" + rid) as popup):
             for ws in (dashboard, popup):
-                ws.send_json(AUTH)
                 self.assertEqual(ws.receive_json()["type"], "snapshot")
             self.assertEqual(popup.receive_json()["data"]["status"], "waiting")
             self.send("rfid", event_id="reader.1", uid="041AC037")
@@ -112,7 +105,6 @@ class Floor1ApiTest(TestCase):
                          initial.json())
         self.assertEqual(self.client.put(BASE + "/fire/threshold", json={"threshold": 780}).status_code, 200)
         with self.client.websocket_connect(WS) as ws:
-            ws.send_json(AUTH)
             self.assertEqual(ws.receive_json()["type"], "snapshot")
             self.send("infrared", event_id="ir1", value=810)
             frame = ws.receive_json()
@@ -131,3 +123,18 @@ class Floor1ApiTest(TestCase):
         self.assertEqual(self.client.delete(f"{REG}/{rid}").status_code, 204)
         self.assertEqual(self.client.get(f"{REG}/{rid}").status_code, 404)
         self.assertEqual(self.client.post(REG).status_code, 201)
+
+    def test_saved_card_opens_door_until_removed(self):
+        card = BASE + "/cards/04:1a:c0:37"
+        self.assertEqual(self.client.put(card, json={"name": "담당자"}).json()["uid"], "041AC037")
+        self.client.put(card, json={"name": "새 이름"})
+        self.assertEqual(self.client.get(BASE + "/cards").json(), [{"uid": "041AC037", "name": "새 이름"}])
+        self.send("rfid", event_id="reader.1", uid="041AC037")
+        self.assertEqual(self.publish.await_args.args[1]["action"], "open")
+        self.assertEqual(self.client.delete(card).status_code, 204)
+        self.assertEqual(self.client.get(BASE + "/cards").json(), [])
+        self.send("rfid", event_id="reader.2", uid="041AC037")
+        self.assertEqual(self.publish.await_args.args[1]["color"], "red")
+        kinds = [event["type"] for event in self.client.get(BASE + "/events").json()]
+        self.assertEqual((kinds.count("rfid.registered"), kinds.count("rfid.removed")), (1, 1))
+        self.assertEqual(self.client.put(BASE + "/cards/zz", json={"name": "오류"}).status_code, 422)

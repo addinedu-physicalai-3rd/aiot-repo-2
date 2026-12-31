@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import sqlite3
 import time
 from dataclasses import dataclass
 from uuid import uuid4
@@ -11,7 +10,7 @@ from fastapi import HTTPException
 
 from .infrared import Infrared
 from .mqtt import MqttLink
-from .store import Store
+from .store import STORAGE_ERRORS, Store
 from .stream import Stream
 
 logger = logging.getLogger(__name__)
@@ -80,7 +79,7 @@ class Floor1:
         }
         try:
             event = self.store.record(event)
-        except sqlite3.Error:
+        except STORAGE_ERRORS:
             # 기록 장애가 있어도 비상문 명령과 실시간 알림은 계속 처리한다.
             logger.error("1층 이벤트를 저장하지 못했습니다 (%s)", kind)
             event["id"] = None
@@ -139,6 +138,15 @@ class Floor1:
             raise HTTPException(409, "이미 등록된 카드입니다.")
         self._end_registration("registered")
         self._event("rfid.registered", "RFID 등록 승인", "RFID 관리", "관리자 확인")
+
+    def save_card(self, uid: str, name: str):
+        """관리 화면에서 승인한 카드로 실제 출입문을 열 수 있게 한다."""
+        if self.store.save_card(uid, name):
+            self._event("rfid.registered", "RFID 등록 승인", "RFID 관리", "관리자 확인", uid_suffix=uid[-4:])
+
+    def remove_card(self, uid: str):
+        if self.store.remove_card(uid):
+            self._event("rfid.removed", "RFID 카드 삭제", "RFID 관리", "관리자 확인", uid_suffix=uid[-4:])
 
     async def _scan(self, uid: str, event_id: str):
         """실제 태그를 즉시 기록하되 UID 원문은 해당 등록 세션에만 전송한다."""
@@ -246,7 +254,7 @@ class Floor1:
         try:
             self.store.save_settings(self.ir.threshold, True)
             self.fire_save_retry = None
-        except sqlite3.Error:
+        except STORAGE_ERRORS:
             logger.error("화재 상태 저장 실패, 재시도 예정")
             self.fire_save_retry = self.clock() + RETRY_SECONDS
 
@@ -295,7 +303,7 @@ class Floor1:
             if kind == "rfid":
                 try:
                     await self._scan(**data)
-                except sqlite3.Error:
+                except STORAGE_ERRORS:
                     self._event("rfid.scanned", "RFID 태그 감지", "RFID 출입문",
                                 "카드 정보 확인 실패", "warn", result="denied", event_id=data["event_id"])
                     await self._led("entrance", "red", data["event_id"])

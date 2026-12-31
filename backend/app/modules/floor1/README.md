@@ -10,16 +10,30 @@
 # 저장소의 backend/에서 실행
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-export FLOOR1_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python -m uvicorn app.modules.floor1.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
+python -m pip install -r requirements.txt amqtt
+
+# 터미널 1: 비밀번호 없는 MQTT 브로커
+amqtt -c app/modules/floor1/broker.yaml
+
+# 터미널 2: 1층 API
+MQTT_HOST=127.0.0.1 python -m uvicorn app.modules.floor1.main:create_app --factory --host 0.0.0.0 --port 8000 --workers 1
 ```
 
-- 위 명령은 로컬 API를 실행한다. MQTT 브로커는 별도로 실행해야 한다. 네트워크에 연결된 실제 장치도 명령을 받을 수 있으므로 테스트에는 격리된 브로커를 사용한다.
-- `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`는 기존 백엔드 설정을 공유한다. 현재 기본 브로커는 `192.168.0.14:1883`이다. 1층 구독 토픽과 클라이언트 ID는 독립적이다.
-- HTTP 헤더에 `Authorization: Bearer <FLOOR1_API_TOKEN>`을 넣는다. 예를 들어 같은 셸에서 `curl -H "Authorization: Bearer $FLOOR1_API_TOKEN" http://127.0.0.1:8000/api/floor1/status`로 조회한다. 토큰 미설정 시 1층 HTTP와 WS 접근이 차단된다. MQTT 자동 처리는 독립적으로 동작한다.
-- 토큰은 서버 환경이나 로컬 `backend/.env`에서 관리한다. 프론트 소스, Vite 빌드 변수, 접속 URL에 포함하지 않는다. 운영 장치와 연동하기 전 사용자 인증, 암호화 전송, MQTT 발행자 권한을 별도로 구성한다.
-- `FLOOR1_DB` 기본값은 Git에서 제외되는 `backend/var/floor1/db.sqlite3`이다. 등록 카드, 이벤트, 경계값, 확정된 화재 상태를 저장한다. 등록 대기와 그래프 이력은 메모리에만 유지한다.
+웹 화면은 `frontend/`에서 1층 전용 설정으로 실행한다. 기존 화면 파일은 그대로 두고 출입문, 비상문, 화재, RFID 버튼만 실제 장치에 연결한다. 이 설정 없이 실행하면 기존 시연 화면이 열린다.
+
+```bash
+# 터미널 3: React (http://<이 PC의 IP>:5173)
+./node_modules/.bin/node node_modules/vite/bin/vite.js --config vite.floor1.config.js
+```
+
+- 네트워크에 연결된 실제 장치도 명령을 받을 수 있으므로 테스트에는 격리된 브로커를 사용한다.
+- `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`는 기존 백엔드 설정을 공유한다. 기본 브로커는 `192.168.0.13:1883`이므로 이 PC의 브로커를 쓸 때는 위처럼 `MQTT_HOST=127.0.0.1`을 지정한다. 1층 구독 토픽과 클라이언트 ID는 독립적이다.
+- HTTP, WebSocket, MQTT 모두 별도 인증이 없다. 같은 네트워크에 있는 사람은 누구나 문을 제어할 수 있으므로 시연용 내부망에서만 사용하고 외부에 공개하지 않는다.
+- `MQTT_USERNAME`과 `MQTT_PASSWORD`는 비워 두면 된다. 비밀번호가 필요한 브로커를 쓸 때만 설정한다.
+- 등록 카드, 이벤트, 경계값, 확정된 화재 상태는 DB에 저장한다. 등록 대기와 그래프 이력은 메모리에만 유지한다.
+  - `MYSQL_USER`가 있으면 팀 MySQL(`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_PASSWORD`)을 사용한다. 시작할 때 [schema.sql](schema.sql)의 `floor1_card`, `floor1_event`, `floor1_setting`, `floor1_scan` 중 없는 테이블만 만든다. 기존 `device` 테이블은 사용하지 않는다.
+  - `MYSQL_USER`가 없거나 `FLOOR1_DB`를 지정하면 SQLite 파일을 사용한다. 기본 위치는 Git에서 제외되는 `backend/var/floor1/db.sqlite3`이다. 두 DB 사이에 데이터를 옮기지는 않는다.
+  - 접속 정보는 `backend/.env`에 넣는다. [env.example](env.example)의 내용을 복사하면 된다.
 - 통합 서버에서 React는 기존 Vite의 같은 출처 `/api` 프록시를 사용한다. 통합 서버의 기존 CORS는 GET만 허용한다. 1층 단독 서버는 설정된 `CORS_ORIGINS`의 제어 요청도 허용한다. WebSocket은 API 서버 주소에 직접 접속한다.
 
 ## 페이지에서 호출할 HTTP API
@@ -36,6 +50,9 @@ python -m uvicorn app.modules.floor1.main:create_app --factory --host 127.0.0.1 
 | GET `/rfid/registrations/{id}` | 등록 대기 또는 감지된 UID 확인 |
 | POST `/rfid/registrations/{id}/confirm` | `{"name":"홍길동"}`으로 확인하여 등록 승인. 서버가 읽은 UID만 등록 |
 | DELETE `/rfid/registrations/{id}` | 등록 취소. 다시 태그하려면 새 등록 세션 생성 |
+| GET `/cards` | 출입이 승인된 카드의 `{uid,name}` 목록 |
+| PUT `/cards/{uid}` | `{"name":"홍길동"}`으로 카드 승인 또는 이름 변경 |
+| DELETE `/cards/{uid}` | 카드 삭제 |
 | PUT `/fire/threshold` | `{"threshold":650}`. 허용 범위는 1~1023, 초기값은 650 |
 | GET `/fire/history` | 최근 60분간 초당 마지막 `{at,value,threshold}` 목록을 시간순으로 반환 |
 | POST `/fire/confirm` | 관리자가 즉시 화재를 확정하고 비상문 개방 요청 |
@@ -46,7 +63,7 @@ python -m uvicorn app.modules.floor1.main:create_app --factory --host 127.0.0.1 
 ## 실시간 수신
 
 1. 일반 대시보드는 `ws://127.0.0.1:8000/ws/floor1`에 연결한다. RFID 등록 창은 `/ws/floor1?registration_id={id}`를 사용한다.
-2. 연결 후 5초 안에 첫 메시지로 `{"token":"<FLOOR1_API_TOKEN>"}`을 보낸다. 제어 명령은 HTTP로만 보낸다.
+2. 연결하면 바로 `snapshot`을 받는다. 접속한 화면의 주소가 API 서버와 같은 호스트이거나 `CORS_ORIGINS`에 있어야 한다. 제어 명령은 HTTP로만 보낸다.
 3. 프레임은 `{"type":"...","data":{...}}` 형태다. 최초 `snapshot`과 이후 `state`의 내용은 `/status`와 같다. `event`는 이력에 추가하고 `infrared`는 그래프에 반영한다.
 4. 등록 창의 `rfid.registration`에서 `data.status`가 `captured`이면 `data.uid`로 팝업을 채운다. 등록 대기는 60초, 동시에 하나만 허용한다. 대기 중 태그는 문을 열지 않고 최초 UID만 채운다. 일반 출입 기록에는 UID 끝 네 자리만 남긴다.
 5. 재접속 시 `/events`와 `/fire/history`를 다시 조회한다. 이벤트는 `id`로 중복을 제거한다. 저장 장애 때 실시간으로만 전달한 이벤트의 `id`는 null이다.
@@ -73,9 +90,9 @@ python -m uvicorn app.modules.floor1.main:create_app --factory --host 127.0.0.1 
 
 ## 테스트
 
-백엔드 테스트 환경에는 FastAPI TestClient용 `httpx`도 필요하다. `backend/`에서 아래 명령을 실행한다. 이 테스트는 실제 장치에 명령을 보내지 않는다.
+백엔드 테스트 환경에는 FastAPI TestClient용 `httpx2`도 필요하다. `backend/`에서 아래 명령을 실행한다. 이 테스트는 실제 장치에 명령을 보내지 않는다.
 
 ```bash
-python -m pip install httpx
+python -m pip install httpx2
 python -m unittest discover -s tests -p 'test_floor1*.py' -v
 ```

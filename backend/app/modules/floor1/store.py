@@ -5,6 +5,10 @@ import os
 from pathlib import Path
 import sqlite3
 
+import pymysql
+
+STORAGE_ERRORS = (sqlite3.Error, pymysql.err.MySQLError)
+
 
 class Store:
     """서버를 재시작해도 승인 카드와 화재 확정 상태를 유지한다."""
@@ -59,6 +63,24 @@ class Store:
             return self._db.execute(
                 "INSERT INTO cards VALUES (?, ?) ON CONFLICT(uid) DO NOTHING", (uid, name)
             ).rowcount == 1
+
+    def cards(self) -> list[dict]:
+        rows = self._db.execute("SELECT uid, name FROM cards ORDER BY rowid")
+        return [{"uid": uid, "name": name} for uid, name in rows]
+
+    def save_card(self, uid: str, name: str) -> bool:
+        """카드를 등록하거나 이름을 바꾸고, 새로 등록했는지 반환한다."""
+        with self._db:
+            added = not self.registered(uid)
+            self._db.execute(
+                "INSERT INTO cards VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET name = excluded.name",
+                (uid, name),
+            )
+            return added
+
+    def remove_card(self, uid: str) -> bool:
+        with self._db:
+            return self._db.execute("DELETE FROM cards WHERE uid = ?", (uid,)).rowcount == 1
 
     def registered(self, uid: str) -> bool:
         return self._db.execute("SELECT 1 FROM cards WHERE uid = ?", (uid,)).fetchone() is not None

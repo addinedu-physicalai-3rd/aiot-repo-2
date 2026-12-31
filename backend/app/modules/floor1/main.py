@@ -2,25 +2,31 @@
 
 import asyncio
 import os
-import secrets
-import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, StringConstraints
-from starlette.websockets import WebSocketDisconnect
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from ...infrastructure.mqtt.config import CORS_ORIGINS
-from .mqtt import MqttLink
+from ...infrastructure.mqtt.config import CORS_ORIGINS, MYSQL_USER
+from .mqtt import MqttLink, normalize_uid
+from .mysql_store import MySQLStore
 from .service import Floor1, epoch_ms
-from .store import Store
+from .store import STORAGE_ERRORS, Store
 
 DEFAULT_DB = Path(__file__).resolve().parents[3] / "var" / "floor1" / "db.sqlite3"
+
+
+def open_store() -> Store | MySQLStore:
+    """MYSQL_USER가 있으면 팀 MySQL을 쓰고, 없거나 FLOOR1_DB를 지정하면 SQLite 파일을 쓴다."""
+    path = os.getenv("FLOOR1_DB")
+    if MYSQL_USER and not path:
+        return MySQLStore()
+    return Store(path or DEFAULT_DB)
 
 
 async def _watch(service: Floor1):
@@ -32,7 +38,7 @@ async def _watch(service: Floor1):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    store = Store(os.getenv("FLOOR1_DB", str(DEFAULT_DB)))
+    store = open_store()
     try:
         mqtt = MqttLink()
         service = Floor1(store, mqtt)
@@ -50,31 +56,23 @@ async def lifespan(app: FastAPI):
         store.close()
 
 
-def _authorized(value: str) -> bool:
-    token = os.getenv("FLOOR1_API_TOKEN", "")
-    return bool(token) and secrets.compare_digest(value.encode(), token.encode())
-
-
-async def _require_admin(credentials: Annotated[
-    HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
-]):
-    """실제 문 제어와 UID 조회에는 관리자 인증이 필요하다."""
-    if not os.getenv("FLOOR1_API_TOKEN"):
-        raise HTTPException(503, "서버에서 FLOOR1_API_TOKEN을 설정해 주세요.")
-    if not credentials or not _authorized(credentials.credentials):
-        raise HTTPException(401, "관리자 인증이 필요합니다.", headers={"WWW-Authenticate": "Bearer"})
+def _same_site(websocket: WebSocket) -> bool:
+    """이 서버와 같은 주소로 연 화면만 허용해 다른 웹사이트가 상태를 읽지 못하게 한다."""
+    origin = websocket.headers.get("origin")
+    return (not origin or origin in CORS_ORIGINS
+            or urlsplit(origin).hostname == websocket.url.hostname)
 
 
 async def _service(request: Request) -> AsyncIterator[Floor1]:
     try:
         yield request.app.state.floor1
-    except sqlite3.Error as exc:
+    except STORAGE_ERRORS as exc:
         raise HTTPException(503, "1층 저장소를 사용할 수 없습니다.") from exc
 
 
 Controller = Annotated[Floor1, Depends(_service)]
 router = APIRouter(lifespan=lifespan)
-api = APIRouter(prefix="/api/floor1", tags=["1층 출입·화재"], dependencies=[Depends(_require_admin)])
+api = APIRouter(prefix="/api/floor1", tags=["1층 출입·화재"])
 
 
 class DoorCommand(BaseModel, extra="forbid"):
@@ -132,6 +130,28 @@ async def register_card(rid: str, body: CardOwner, service: Controller):
     return {"status": "registered"}
 
 
+CardUid = Annotated[str, AfterValidator(normalize_uid)]
+
+
+@api.get("/cards")
+async def cards(service: Controller):
+    """실제 출입문을 열 수 있는 카드 목록을 반환한다."""
+    return service.store.cards()
+
+
+@api.put("/cards/{uid}")
+async def save_card(uid: CardUid, body: CardOwner, service: Controller):
+    """승인한 카드를 저장한다. 이미 있는 카드는 이름만 바꾼다."""
+    service.save_card(uid, body.name)
+    return {"uid": uid, "name": body.name}
+
+
+@api.delete("/cards/{uid}", status_code=204)
+async def remove_card(uid: CardUid, service: Controller):
+    """삭제한 카드로는 더 이상 문을 열 수 없다."""
+    service.remove_card(uid)
+
+
 @api.put("/fire/threshold")
 async def threshold(body: Threshold, service: Controller):
     """적외선 경계값을 저장하고 연속 측정 구간을 새로 시작한다."""
@@ -155,22 +175,11 @@ router.include_router(api)
 
 @router.websocket("/ws/floor1")
 async def stream(websocket: WebSocket, registration_id: str | None = None):
-    """토큰은 URL에 넣지 않고 첫 WS 메시지로 받아 인증한다."""
-    origin = websocket.headers.get("origin")
-    if (origin and origin not in CORS_ORIGINS) or not os.getenv("FLOOR1_API_TOKEN"):
+    """별도 인증 없이 접속 즉시 현재 상태와 이후 이벤트를 전송한다."""
+    if not _same_site(websocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
-    try:
-        auth = await asyncio.wait_for(websocket.receive_json(), timeout=5)
-    except WebSocketDisconnect:
-        return
-    except (ValueError, KeyError, asyncio.TimeoutError):
-        await websocket.close(code=1008)
-        return
-    if not isinstance(auth, dict) or not isinstance(auth.get("token"), str) or not _authorized(auth["token"]):
-        await websocket.close(code=1008)
-        return
     service = websocket.app.state.floor1
     await service.stream.serve(websocket, service, registration_id)
 
@@ -180,6 +189,6 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Floorlink 1층")
     app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
                        allow_methods=["GET", "POST", "PUT", "DELETE"],
-                       allow_headers=["Authorization", "Content-Type"])
+                       allow_headers=["Content-Type"])
     app.include_router(router)
     return app

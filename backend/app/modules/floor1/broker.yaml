@@ -1,0 +1,9 @@
+# 사용자 이름과 비밀번호 없이 접속하는 시연용 MQTT 브로커 설정
+# 실행: amqtt -c app/modules/floor1/broker.yaml
+listeners:
+  default:
+    type: tcp
+    bind: 0.0.0.0:1883
+plugins:
+  amqtt.plugins.authentication.AnonymousAuthPlugin:
+    allow_anonymous: true
