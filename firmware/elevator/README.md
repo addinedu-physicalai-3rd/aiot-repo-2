@@ -35,24 +35,26 @@ ESP32 한 대가 1층과 2층을 오가는 엘리베이터를 움직이고, 서�
 
 ## 서버 켜기 (우분투)
 
+팀 서버를 켜면 엘리베이터도 함께 켜집니다. MQTT 주소는 `backend/.env`의 `MQTT_HOST`를 씁니다.
+
 ```sh
 cd backend
-pip install -r app/modules/elevator/requirements.txt
-MQTT_HOST=192.168.0.13 python -m app.modules.elevator
+pip install -r requirements.txt
+python run.py
 ```
 
-팀 서버(`app/main.py`)에 붙일 때는 `router.py`의 `router`와 `handler.py`의 `lifespan`을 함께 등록합니다.
-로그인 기능이 없으므로 기본으로는 이 PC에서만 접속됩니다. 다른 PC에서도 쓰려면 `HOST=0.0.0.0`과 화면 주소 `CORS_ORIGINS`를 정합니다.
+DB 없이 엘리베이터만 켜려면 마지막 줄 대신 `python -m app.modules.elevator`를 실행합니다. 이 방식은 그 PC에서만 접속됩니다.
+로그인 기능이 없으므로 `run.py`로 켜면 같은 네트워크의 누구나 엘리베이터에 명령할 수 있습니다.
 
 | API | 내용 |
 | --- | --- |
-| `GET /elevator/status` | 연결, 층, 문, 비상, 최근 기록 |
-| `POST /elevator/command` | `{"cmd":"move","floor":2}`. 명령: move, door_open, door_close, stop, resume, home, emergency, clear |
-| `POST /elevator/mode` | `{"mode":"auto"}` 또는 `{"mode":"manual"}` |
+| `GET /api/elevator/status` | 연결, 층, 문, 비상, 최근 기록 |
+| `POST /api/elevator/command` | `{"cmd":"move","floor":2}`. 명령: move, door_open, door_close, stop, resume, home, emergency, clear |
+| `POST /api/elevator/mode` | `{"mode":"auto"}` 또는 `{"mode":"manual"}` |
 
 ## 화면 켜기
 
-`frontend/.env.local`에 `VITE_ELEVATOR_URL=http://127.0.0.1:8000`을 넣고 `npm run dev`를 실행한 뒤 `#elevator`를 엽니다. 화면은 아파트 엘리베이터 감시 카메라 영상처럼 보이는 3D 그림입니다(1층 외부, 2층 외부, 내부). 실물이 스스로 움직이면 그 상태를 받아 똑같이 움직이고, 사람 감지 센서가 켜져 있는 동안 칸 안에서 사람이 걸어 다닙니다. 이 값이 없으면 같은 규칙으로 움직이는 가상 엘리베이터가 나오고, 층 버튼과 센서, 화재 신호를 흉내 낼 수 있습니다.
+서버를 켠 PC에서 `npm run dev`를 실행하고 `#elevator`를 엽니다. 화면은 아파트 엘리베이터 감시 카메라 영상처럼 보이는 3D 그림입니다(1층 외부, 2층 외부, 내부). 실물이 스스로 움직이면 그 상태를 받아 똑같이 움직이고, 사람 감지 센서가 켜져 있는 동안 칸 안에서 사람이 걸어 다닙니다. 서버가 없으면 같은 규칙으로 움직이는 가상 엘리베이터가 나오고, 층 버튼과 센서, 화재 신호를 흉내 낼 수 있습니다.
 
 ## MQTT 토픽
 

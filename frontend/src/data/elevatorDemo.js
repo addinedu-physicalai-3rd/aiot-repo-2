@@ -100,7 +100,7 @@ function decide(now) {
   if (e.door === 'open' && e.doorOrder !== 1 && now - e.doorTime >= DOOR_HOLD) closeDoor(now);
   if (e.door === 'closed' && e.call[other]) moveTo(other);
 }
-// 서버의 /elevator/status 와 같은 모양
+// 서버의 /api/elevator/status 와 같은 모양
 function snapshot() {
   return { online: true, demo: true, mode: e.mode, fires: [...e.fires].sort(), hand: e.hand, log: e.log, status: {
     floor: near(), target: e.target, at_floor: atFloor(), motion: e.held ? 'held' : e.motion, drive: e.motion, travel_ms: TRAVEL, door: e.door,

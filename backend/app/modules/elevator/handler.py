@@ -1,19 +1,14 @@
 """MQTT 신호를 받아 service 로 넘긴다."""
 import asyncio
 import json
-import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import aiomqtt
 
+from ...infrastructure.mqtt import config
 from . import service
 from .model import state
 from .repository import add_log
-
-MQTT_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
-MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
-MQTT_USERNAME = os.getenv("MQTT_USERNAME") or None      # 브로커가 계정을 요구할 때만 쓴다
-MQTT_PASSWORD = os.getenv("MQTT_PASSWORD") or None
 
 TOPIC_STATUS = f"smart-building/telemetry/elevator/{service.DEVICE_ID}"
 TOPIC_EVENT = f"smart-building/event/elevator/{service.DEVICE_ID}"
@@ -64,8 +59,8 @@ async def run_mqtt():
         ping_task = None
         try:
             async with aiomqtt.Client(
-                MQTT_HOST, port=MQTT_PORT, username=MQTT_USERNAME,
-                password=MQTT_PASSWORD, identifier="elevator-server",
+                config.MQTT_HOST, port=config.MQTT_PORT, username=config.MQTT_USERNAME or None,
+                password=config.MQTT_PASSWORD or None, identifier="elevator-server",
             ) as client:
                 state.client = client
                 for topic in (TOPIC_STATUS, TOPIC_EVENT, TOPIC_ONLINE, TOPIC_FIRE):
@@ -93,6 +88,10 @@ async def run_mqtt():
 @asynccontextmanager
 async def lifespan(app):
     """서버가 켜져 있는 동안 MQTT 를 받는다."""
-    task = asyncio.create_task(run_mqtt())
-    yield
-    task.cancel()
+    task = asyncio.create_task(run_mqtt(), name="elevator-mqtt")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task

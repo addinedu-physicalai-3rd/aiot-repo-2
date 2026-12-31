@@ -29,8 +29,8 @@ export function ClimateSummary({summary}) {
   return <div className="metrics climate-summary">
     {cards.map(([Icon, title, value, unit, color, note]) => <article className="metric" key={title}>
       <div><span>{title}</span><i className={color}><Icon size={17}/></i></div>
-      <strong className={color === 'red' ? 'danger' : ''}>{value} <em>{unit}</em></strong>
-      <small>{note}</small>
+      <strong className={color === 'red' ? 'danger' : ''}>{value ?? '—'} <em>{value != null && unit}</em></strong>
+      <small>{value == null ? '측정값 없음' : note}</small>
     </article>)}
   </div>;
 }
@@ -39,7 +39,7 @@ export function ClimateSummary({summary}) {
 function makeLine(samples, key) {
   const values = samples.map(s => key === 'people' ? sum(s.rooms, key) : average(s.rooms, key));
   const { step } = series[key];
-  const low = Math.max(0, Math.floor(Math.min(...values) / step) * step - step);
+  const low = Math.floor(Math.min(...values) / step) * step - step;
   const tick = Math.ceil((Math.max(...values) + step - low) / (step * 4)) * step;
   const y = i => 100 * (1 - (values[i] - low) / (4 * tick));
   const label = i => `${Number(values[i].toFixed(1))}${series[key].unit}`;
@@ -97,14 +97,17 @@ function Plot({samples, start, end, metric}) {
 }
 
 // 마지막 측정 시각을 기준으로 선택한 기간의 공간별 표본을 모은다.
-function Trends({rooms, history, now}) {
-  const [hours, setHours] = useState(24);
+function Trends({rooms, history, now, live}) {
+  const localPeriod = useState(24);
+  const [hours, setHours] = live ? [live.hours, live.setHours] : localPeriod;
   const [metric, setMetric] = useState('both');
-  const end = history.at(-1)?.at ?? now;
+  const end = live ? now : history.at(-1)?.at ?? now;
   const start = end - hours * 3600000;
   const included = metric === 'speed' ? rooms.filter(canControlFan) : rooms;
   const ids = new Set(included.map(r => r.id));
-  const samples = history.filter(s => s.at >= start)
+  const keys = metric === 'both' ? ['temp', 'hum'] : [metric];
+  const samples = live ? history.filter(s => s.at >= start && s.at <= end &&
+    keys.every(key => Number.isFinite(s.rooms[0][key]))) : history.filter(s => s.at >= start)
     .map(s => ({at:s.at, rooms:s.rooms.filter(r => ids.has(r.id))})).filter(s => s.rooms.length);
   return <section className="control-panel climate-trends">
     <div className="climate-heading">
@@ -114,10 +117,11 @@ function Trends({rooms, history, now}) {
       </div>
     </div>
     <select aria-label="분석 데이터" value={metric} onChange={e=>setMetric(e.target.value)}>
+      {live && <><option value="temp">온도</option><option value="hum">습도</option></>}
       <option value="both">온도 · 습도</option><option value="co2">CO₂ 농도</option>
       <option value="people">재실 인원</option><option value="speed">환풍기 출력</option>
     </select>
-    <Plot key={hours+metric} samples={samples} start={start} end={end} metric={metric}/>
+    {live?.message ? <p className="empty">{live.message}</p> : <Plot key={hours+metric} samples={samples} start={start} end={end} metric={metric}/>}
   </section>;
 }
 
@@ -127,23 +131,25 @@ function Zones({rooms, selectRoom}) {
     <h2><Building2/>구역별 환경 <span className="pill">{rooms.length}개 공간</span></h2>
     {rooms.map(r => {
       const issues = warnings(r);
-      const enabled = canControlFan(r);
+      const enabled = !r.live && canControlFan(r);
+      const missing = r.temp == null || r.hum == null || r.co2 == null;
       const content = <>
         <div className="climate-zone-head">
           <b>{r.name}</b>
           {/* 점검 상태와 센서 경고는 동시에 표시할 수 있다. */}
-          {!enabled && <span className="pill warn"><Wrench size={13} aria-hidden="true"/>점검중</span>}
+          {!r.live && !enabled && <span className="pill warn"><Wrench size={13} aria-hidden="true"/>점검중</span>}
           {issues.length > 0 && <span className="pill warn">{issues.join(' · ')} 주의</span>}
-          {enabled && !issues.length && <span className="pill">정상</span>}
+          {r.live && missing && <span className="pill idle">{r.temp == null && r.hum == null && r.co2 == null ? '측정 대기' : '일부 미수신'}</span>}
+          {(enabled || (r.live && !missing)) && !issues.length && <span className="pill">정상</span>}
         </div>
         <dl className="climate-readings">
-          <div><dt>온도</dt><dd>{r.temp.toFixed(1)} °C</dd></div>
-          <div><dt>습도</dt><dd>{r.hum.toFixed(1)} %</dd></div>
-          <div><dt>CO₂</dt><dd>{r.co2} ppm</dd></div>
+          <div><dt>온도</dt><dd>{r.temp == null ? '—' : r.temp.toFixed(1)+' °C'}</dd></div>
+          <div><dt>습도</dt><dd>{r.hum == null ? '—' : r.hum.toFixed(1)+' %'}</dd></div>
+          <div><dt>CO₂</dt><dd>{r.co2 == null ? '—' : r.co2+' ppm'}</dd></div>
         </dl>
         <div className="climate-zone-foot">
-          <span><UsersRound size={15}/>{r.people}명 재실</span>
-          {enabled ? <span>환기 제어 <ArrowUpRight size={15}/></span> : <span>환기 제어 불가</span>}
+          <span><UsersRound size={15}/>{r.people == null ? '—' : r.people+'명 재실'}</span>
+          {r.live ? null : enabled ? <span>환기 제어 <ArrowUpRight size={15}/></span> : <span>환기 제어 불가</span>}
         </div>
       </>;
       return enabled
@@ -155,9 +161,9 @@ function Zones({rooms, selectRoom}) {
 }
 
 // 개요와 환경 모니터링에서 측정 이력과 구역별 상태를 같은 기준으로 표시한다.
-export function ClimatePanels({rooms, history, now, selectRoom}) {
+export function ClimatePanels({rooms, history, now, selectRoom, live}) {
   return <div className="climate-layout">
-    <Trends rooms={rooms} history={history} now={now}/>
+    <Trends rooms={rooms} history={history} now={now} live={live}/>
     <Zones rooms={rooms} selectRoom={selectRoom}/>
   </div>;
 }

@@ -83,3 +83,16 @@ data: {"uid":"04 1A C0 38"}
   ]
 }
 ```
+
+## 환경·재실 모니터링 (#climate)
+
+개발 서버는 /api 요청을 http://127.0.0.1:8000 으로 전달합니다. 배포 시 같은 출처에 /api 프록시를 구성하거나 빌드 전에 VITE_API_URL에 백엔드 주소를 지정합니다. 별도 출처를 쓰면 백엔드 CORS 설정에 프런트엔드 출처를 등록합니다.
+
+- /api/floors에서 층을, /api/rooms?floor=2에서 해당 층의 방 목록을 조회합니다. 방을 선택하면 요약, 추이, 구역 및 장치 표가 함께 변경됩니다.  /api/device-sensors에서 선택한 층의 등록 장치와 최근 24시간 내 최신 측정값을 10초마다 조회합니다. 층 목록과 /api/environment/trend는 1분마다 갱신합니다.
+- MySQL device 테이블의 device_id, floor, room을 등록한 후 smart-building/telemetry/environment/{device_id} 토픽으로 아래 형식의 JSON을 전송합니다. 온도와 습도는 필수입니다. co2(ppm), people(공간의 전체 재실 인원), fan_speed(0~100%)는 선택 항목입니다.
+
+```json
+{"temperature":25.1,"humidity":56.2,"co2":686,"people":8,"fan_speed":0}
+```
+
+같은 공간의 재실 값은 가장 최근 보고 한 건을 사용합니다. 현재 합계는 모든 공간에 재실 값이 있을 때 표시합니다. 추이의 재실 합계는 해당 시간 구간에 보고된 공간만 포함합니다. 화면 상단에서 미리보기로 전환하면 로컬 예시 데이터를 편집할 수 있습니다. 이 입력은 서버로 보내지 않습니다.

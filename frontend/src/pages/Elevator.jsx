@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowUp, ArrowDown, ArrowDownUp, DoorClosed, DoorOpen } from 'lucide-react';
 import { liveUrl } from '../data/telemetry';
-import { caption, elevatorUrl, useElevator } from '../hooks/useElevator';
+import { caption, useElevator } from '../hooks/useElevator';
 import ElevatorControl from '../components/ElevatorControl';
 
 const ElevatorScene = lazy(() => import('../components/ElevatorScene'));
@@ -18,7 +18,7 @@ function fromTelemetry({ floor, liftMotion, liftDoor, fire } = {}) {
 export default function Elevator({ values, onSimulate }) {
   const elevator = useElevator();
   const [flat, setFlat] = useState(false);
-  const gateway = !elevatorUrl && Boolean(liveUrl);
+  const gateway = !elevator.live && Boolean(liveUrl);
   const { data } = elevator;
   const status = gateway ? fromTelemetry(values) : (data?.online && { ...data.status, nearest: true }) || {};
   const fires = gateway ? [] : data?.fires || [];

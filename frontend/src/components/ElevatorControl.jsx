@@ -25,6 +25,7 @@ export default function ElevatorControl({ data, error, post }) {
     {error && <p className="danger" role="alert">{error}</p>}
     {data?.demo && <>
       <h2>실물 신호 흉내</h2>
+      <p className="subtext">서버에 연결되지 않아 가상 엘리베이터를 보여 주고 있습니다.</p>
       <div className="button-row">{button('1층 버튼', 'call', 1)}{button('2층 버튼', 'call', 2)}</div>
       <div className="button-row">{button('1층 화재', 'fire', 1, 'solid alarm-button')}{button('2층 화재', 'fire', 2, 'solid alarm-button')}{button('화재 끝', 'fireEnd')}</div>
       <div className="button-row">{button(data.hand ? '센서에서 손 떼기' : '센서에 손 움직이기', 'hand', !data.hand)}</div>

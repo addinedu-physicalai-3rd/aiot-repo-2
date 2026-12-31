@@ -2,11 +2,13 @@
 from fastapi import APIRouter, HTTPException
 
 from . import service
+from .handler import lifespan
 from .model import state
 from .repository import get_logs
 from .schema import Command, Mode
 
-router = APIRouter(prefix="/elevator", tags=["elevator"])
+# app/main.py 가 이 라우터를 등록하면 lifespan 으로 엘리베이터 MQTT 도 함께 켜진다
+router = APIRouter(prefix="/api/elevator", tags=["elevator"], lifespan=lifespan)
 
 
 @router.get("/status")

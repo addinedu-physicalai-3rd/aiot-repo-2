@@ -1,3 +1,4 @@
+import EnvironmentMonitor from './features/ventilation/EnvironmentMonitor';
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Building2, ChevronRight, Clock3, ArrowDownUp, DoorOpen, Flame, FlaskConical, Grid2X2, LampCeiling, Layers3, ListFilter, Menu, Radio, ScanLine, Wind, X } from 'lucide-react';
 import RoomManagement from './pages/RoomManagement';
@@ -43,7 +44,9 @@ export default function App() {
   const [expanded, setExpanded] = useState(false);
   const isRoomPage = roomTabs.includes(page);
   const [floor, setFloor] = useState(1);
-  const roomPreview = isRoomPage || (page.id === 'overview' && floor === 2);
+  const [preview, setPreview] = useState(false);
+  const monitoring = page.id === 'climate' && !preview;
+  const roomPreview = (isRoomPage && !monitoring) || (page.id === 'overview' && floor === 2);
   const updatedAt = roomPreview ? sample.now : data?.at;
   const [eventLevel, setEventLevel] = useState('전체');
   useEffect(() => {
@@ -87,21 +90,23 @@ export default function App() {
           {id === 'fire' && data?.values.fire && <span className="alarm-dot" aria-label="화재 경보"/>}
         </a>
       </React.Fragment>)}</nav>
-      <div className="aside-foot"><Radio size={15}/> {liveUrl && !roomPreview ? '센서 게이트웨이' : '로컬 시뮬레이터'}</div>
+      <div className="aside-foot"><Radio size={15}/> {monitoring || (liveUrl && !roomPreview) ? '센서 게이트웨이' : '로컬 시뮬레이터'}</div>
     </aside>
     <main>
       <header>
         <div><Building2 size={16}/> 스마트 빌딩 <ChevronRight size={13}/> <b>{page.label}</b></div>
-        {roomPreview ? <span className="pill demo"><FlaskConical size={13}/> 화면 미리보기</span> :
+        {page.id === 'climate' ? <button className={'pill ' + (preview ? 'demo' : 'info')}
+          onClick={() => setPreview(!preview)}>{preview ? '미리보기 · 실측으로 전환' : '실측 · 화면 미리보기'}</button> :
+          roomPreview ? <span className="pill demo"><FlaskConical size={13}/> 화면 미리보기</span> :
           <span className={'pill ' + (liveUrl ? 'info' : 'demo')}>{liveUrl ? <Radio size={13}/> : <FlaskConical size={13}/>} {status}</span>}
       </header>
       <div className="content">
-        {isRoomPage ? <RoomManagement page={page} sample={sample} selected={selected} selectRoom={selectRoom}
+        {monitoring ? <EnvironmentMonitor page={page}/> : isRoomPage ? <RoomManagement page={page} sample={sample} selected={selected} selectRoom={selectRoom}
           dispatch={changeRoom}/> : <div className="page-title">
           <div><p className="kicker">{page.caption}</p><h1>{page.id === 'overview' ? '스마트 빌딩 관제' : page.label}</h1></div>
           <span className="update"><Clock3 size={14}/>{updatedAt != null ? '최근 갱신 ' + clock(updatedAt) : status}</span>
         </div>}
-        {!roomPreview && liveUrl && status !== '실시간 수신' && <p className="notice" role="status">
+        {!isRoomPage && !roomPreview && liveUrl && status !== '실시간 수신' && <p className="notice" role="status">
           {status} · {data ? '마지막 수신값 표시 중' : '센서 데이터를 기다리고 있습니다.'}
         </p>}
         {page.id === 'overview' && <Overview data={data} onSimulate={run} floor={floor} onFloorChange={setFloor}

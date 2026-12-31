@@ -1,0 +1,9 @@
+
+# pip install -r requirements.txt
+
+fastapi
+uvicorn[standard]
+aiomqtt>=2,<3
+influxdb-client[async]
+python-dotenv
+aiomysql[rsa]>=0.2,<1
