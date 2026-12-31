@@ -27,16 +27,18 @@ def parse_sensor_message(topic: str, payload: bytes, received_at: datetime) -> t
         raise ValueError("Sensor payload must be a JSON object")
 
     values = {}
-    for field in ("temperature", "humidity", "co2", "people", "fan_speed"):
+    for field in ("temperature", "humidity", "co2", "co2_ppm_estimate", "people", "fan_speed"):
         if field not in data and field not in ("temperature", "humidity"):
             continue
         value = data.get(field)
+        if value is None and field == "co2_ppm_estimate":
+            continue
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"{field} must be a number")
         value = float(value)
         if not math.isfinite(value):
             raise ValueError(f"{field} must be finite")
-        if field in ("co2", "people", "fan_speed") and value < 0:
+        if field in ("co2", "co2_ppm_estimate", "people", "fan_speed") and value < 0:
             raise ValueError(f"{field} must be nonnegative")
         if field == "people" and not value.is_integer():
             raise ValueError("people must be an integer")

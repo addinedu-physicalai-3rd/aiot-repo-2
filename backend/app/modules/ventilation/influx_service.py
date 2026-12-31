@@ -12,7 +12,7 @@ from ...infrastructure.websocket.manager import websocket_manager
 
 logger = logging.getLogger(__name__)
 
-OPTIONAL_FIELDS = ("co2", "people", "fan_speed")
+OPTIONAL_FIELDS = ("co2", "co2_ppm_estimate", "people", "fan_speed")
 FIELD_FILTER = ' or '.join(f'r._field == "{name}"' for name in ("temperature", "humidity", *OPTIONAL_FIELDS))
 
 TREND_WINDOWS = {

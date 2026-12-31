@@ -30,6 +30,7 @@ class SensorReading(BaseModel):
 
 class OptionalMetrics(BaseModel):
     co2: float | None = None
+    co2_ppm_estimate: float | None = None
     people: int | None = None
     fan_speed: float | None = None
 

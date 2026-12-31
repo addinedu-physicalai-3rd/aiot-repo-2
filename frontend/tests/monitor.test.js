@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monitor } from '../src/features/ventilation/monitor.js';
+import { monitor, reading } from '../src/features/ventilation/monitor.js';
 
 test('장치 평균과 공간별 최신 재실 합계', () => {
   const rows = [
-    {room:'201', temperature:25.1, humidity:56.2, people:8, co2:686, measured_at:'2026-12-30T10:00Z'},
+    {room:'201', temperature:25.1, humidity:56.2, people:8, co2_ppm_estimate:686, measured_at:'2026-12-30T10:00Z'},
     {room:'202', temperature:26.7, humidity:58.8, people:14, co2:940},
     {room:'201', people:2, measured_at:'2026-12-30T09:00Z'},
   ];
@@ -29,4 +29,9 @@ test('등록된 방 순서를 유지하고 미수신 공간과 선택한 방을 
   assert.equal(selected.summary.temp, '23.0');
   assert.equal(selected.summary.people, 3);
   assert.equal(selected.devices.length, 1);
+});
+
+test('CO₂ estimate is exposed as the existing UI CO₂ value', () => {
+  assert.equal(reading({co2_ppm_estimate: 721}).co2, 721);
+  assert.equal(reading({co2_ppm_estimate: null, co2: 680}).co2, 680);
 });
