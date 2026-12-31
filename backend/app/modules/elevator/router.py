@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/elevator", tags=["elevator"], lifespan=lifespan)
 
 @router.get("/status")
 async def get_status():
-    return {"online": state.online, "mode": state.mode, "fires": sorted(state.fires),
+    return {"online": state.online, "mode": state.mode, "fires": sorted({floor or service.FIRE_FLOOR for floor in state.fires}),
             "status": state.status, "log": get_logs()}
 
 

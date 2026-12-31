@@ -9,6 +9,7 @@ from .policy import accept_button, can_clear, next_fires
 from .repository import add_log
 
 DEVICE_ID = os.getenv("ELEVATOR_DEVICE_ID", "esp32-elevator")
+FIRE_FLOOR = 1          # 화재 신호에 층이 없으면 1층으로 본다 (팀 결정). 2층 화재도 처리한다
 TOPIC_COMMAND = f"smart-building/command/elevator/{DEVICE_ID}"
 
 
@@ -43,7 +44,7 @@ async def send_emergency(why):
         await send("clear", why=why)
         state.clear_later = False
     for floor in sorted(state.fires):
-        await send("emergency", floor, why=why)
+        await send("emergency", floor or FIRE_FLOOR, why=why)
     if state.manual_emergency and not state.fires:
         await send("emergency", 0, why=why)
 
@@ -53,12 +54,14 @@ async def on_fire(burning, floor=0):
     if floor not in (1, 2):
         floor = 0
     had_fire = bool(state.fires)
+    guessed = 0 in state.fires          # 층을 몰라 1층으로 보고 있었는지
     state.fires = next_fires(state.fires, burning, floor)
-    if burning:
-        await send("emergency", floor, why="화재 서버")
-    elif had_fire:
+    corrected = guessed and 0 not in state.fires
+    if burning and not corrected:
+        await send("emergency", floor or FIRE_FLOOR, why="화재 서버")
+    elif burning or had_fire:
         state.clear_later = True
-        await send_emergency("화재 서버")      # 풀고, 다른 층에 불이 남아 있으면 다시 비상
+        await send_emergency("화재 서버")      # 풀고, 남아 있거나 새로 확인된 층으로 다시 비상
 
 
 async def on_button(floor):

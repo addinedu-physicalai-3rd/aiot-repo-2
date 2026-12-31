@@ -14,7 +14,7 @@ TOPIC_STATUS = f"smart-building/telemetry/elevator/{service.DEVICE_ID}"
 TOPIC_EVENT = f"smart-building/event/elevator/{service.DEVICE_ID}"
 TOPIC_ONLINE = f"smart-building/online/elevator/{service.DEVICE_ID}"
 # 화재 서버가 보내는 신호 (팀과 정할 제안값)
-# 시작 {"fire": true, "floor": 2}   끝 {"fire": false, "floor": 2}   위치를 모르면 floor 는 0
+# 시작 {"fire": true}   끝 {"fire": false}   층이 없으면 1층 화재다. 2층이면 "floor": 2 를 함께 보낸다
 TOPIC_FIRE = "smart-building/event/fire/+"
 
 
