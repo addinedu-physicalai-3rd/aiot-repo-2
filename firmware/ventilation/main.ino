@@ -287,6 +287,7 @@ void setup() {
     // MQTT Client ID 설정
     mqttClient.setClientId(MQTT_CLIENT_ID);
     mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+    //mqttClient.setCredentials("esp32-user", "1111");
     mqttClient.onConnect(onMqttConnect);
     mqttClient.onDisconnect(onMqttDisconnect);
     lastMQTTRetry = millis() - RETRY_INTERVAL;
