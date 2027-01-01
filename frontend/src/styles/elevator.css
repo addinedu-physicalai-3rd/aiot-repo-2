@@ -1,0 +1,15 @@
+/* 엘리베이터 감시 카메라 화면: 위에 층별 외부 두 대, 아래에 내부 한 대 */
+.lift-photo { padding: 0; overflow: hidden; background: #0b0d0e; align-self: start; position: sticky; top: 20px; }
+.cctv { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cctv canvas { position: absolute; inset: 0; display: block; }
+.cctv-feed { position: relative; aspect-ratio: 4 / 5; color: #fff; font: 600 13px ui-monospace, monospace; text-shadow: 0 1px 3px #000; }
+.cctv-feed:last-child { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+.cctv-feed span { position: absolute; top: 12px; left: 14px; }
+.cctv-feed i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #ff3022; animation: cctv-rec 1.6s steps(2) infinite; }
+.cctv-feed time { position: absolute; right: 14px; bottom: 11px; }
+.cctv-feed b { position: absolute; inset: 0; display: grid; place-items: center; background: #0b0d0ed9; font-size: 16px; }
+@keyframes cctv-rec { 50% { opacity: 0; } }
+.lift-caption { margin: 0; padding: 13px 18px; color: #fff; text-align: center; font-size: 15px; font-weight: 650; }
+.lift-caption.alert { background: #a53d28; }
+@media(max-width: 780px) { .lift-photo { position: static; } .cctv-feed { font-size: 10px; } }
+@media(prefers-reduced-motion: reduce) { .cctv-feed i { animation: none; } }
