@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 DOORS = {"entrance": "출입문", "emergency": "비상문"}
 ACK_SECONDS = 5
 RETRY_SECONDS = 3
+AUTO_CLOSE_SECONDS = 3
 REGISTRATION_SECONDS = 60
 
 
@@ -57,12 +58,15 @@ class Floor1:
         self.ir = Infrared(threshold)
         self.retry_at = 0.0
         self.fire_save_retry: float | None = None
+        self.close_at: float | None = None  # 카드로 연 출입문을 자동으로 닫을 시각
+        self.exit_held = False  # 경보 중 관리자가 비상문을 닫으면 그 경보에서는 자동으로 다시 열지 않는다.
 
     def snapshot(self) -> dict:
         """물리 상태와 실행 대기 중인 명령을 분리해 화면에 전달한다."""
         return {
             "at": epoch_ms(), "mqtt_connected": self.connected,
             "fire": self.fire, "fire_saved": self.fire_save_retry is None,
+            "exit_held": self.exit_held, "auto_close": self.close_at is not None,
             "infrared": self.ir.state(self.clock()),
             "doors": {key: {"position": door.position, "pending": door.pending,
                             "led_command": door.led_command}
@@ -95,7 +99,7 @@ class Floor1:
                     door.position = "unknown"
                     door.led_command = None
                     door.led_retry = None
-            elif self.fire:
+            elif self.fire and not self.exit_held:
                 await self._open_exit()
             self._notify()
 
@@ -157,8 +161,8 @@ class Floor1:
             result = "registration"
         elif not self.store.registered(uid):
             result = "denied"
-        elif self.doors["entrance"].pending:
-            result = "busy"
+        elif (pending := self.doors["entrance"].pending) and pending["trigger"] != "auto":
+            result = "busy"  # 자동으로 닫히는 중이면 다시 연다.
         else:
             result = "approved"
         reason = {"registration": "등록 모드", "denied": "미등록 카드",
@@ -193,6 +197,8 @@ class Floor1:
     async def _move(self, key: str, action: str, source: str, scan_id: str | None = None):
         """MQTT 전송 성공은 접수만 의미한다. 장치의 위치 응답이 와야 성공으로 기록한다."""
         door = self.doors[key]
+        if key == "entrance":
+            self.close_at = None
         cmd = {"door": key, "action": action, "trigger": source, "command_id": uuid4().hex}
         if scan_id:
             cmd["scan_id"] = scan_id
@@ -210,13 +216,13 @@ class Floor1:
 
     async def command(self, key: str, action: str) -> dict:
         async with self.lock:
-            if key == "emergency" and action == "close" and self.fire:
-                raise HTTPException(409, "화재 확정 중에는 비상문을 닫을 수 없습니다.")
             if self.doors[key].pending:
                 raise HTTPException(409, "이전 문 동작의 결과를 기다리고 있습니다.")
             if not self.connected:
                 raise HTTPException(503, "MQTT 연결이 없습니다.")
             cmd = await self._move(key, action, "manual")
+            if cmd and key == "emergency":
+                self.exit_held = self.fire and action == "close"
             self._notify()
             if not cmd:
                 raise HTTPException(503, "서보 명령을 보내지 못했습니다.")
@@ -230,6 +236,8 @@ class Floor1:
         success = position == target
         if key == "emergency" and self.fire and position != "open":
             self.retry_at = self.clock() + RETRY_SECONDS
+        if cmd["trigger"] == "rfid" and position == "open":
+            self.close_at = self.clock() + AUTO_CLOSE_SECONDS
         self._event("door.confirmed" if success else "door.failed",
                     ("문 열림" if position == "open" else "문 닫힘") if success else "문 동작 실패",
                     DOORS[key], reason, "info" if success else "warn", position=position, **cmd)
@@ -262,6 +270,7 @@ class Floor1:
         if self.fire:
             return
         self.fire = True
+        self.exit_held = False
         self._save_fire()
         self._event("fire.confirmed", "화재 확정", "화재 감지", reason, "alert")
         self._notify()
@@ -269,31 +278,39 @@ class Floor1:
             await self._open_exit()
         self._notify()
 
+    def _clear_fire(self, reason: str):
+        """경보를 해제해도 서보를 자동으로 닫지 않는다."""
+        self.fire = self.exit_held = False
+        self.fire_save_retry = None
+        self._event("fire.reset", "화재 경보 해제", "화재 감지", reason)
+
     async def fire_control(self, action: str) -> dict:
         async with self.lock:
             if action == "confirm":
                 await self._confirm_fire("관리자 확정")
             elif self.fire:
-                if not self.ir.fresh(self.clock()) or self.ir.latest >= self.ir.threshold:
-                    raise HTTPException(409, "경계값 미만의 최신 측정값이 필요합니다.")
-                # 경보를 해제해도 서보를 자동으로 닫지 않는다.
+                if not self.ir.fresh(self.clock()):
+                    raise HTTPException(409, "센서 신호가 없어 경보를 해제할 수 없습니다.")
+                # 아직 경계값 이상이면 10초를 처음부터 다시 세어 경보 여부를 판단한다.
                 self.store.save_settings(self.ir.threshold, False)
-                self.fire = False
-                self.fire_save_retry = None
-                self._event("fire.reset", "화재 경보 해제", "화재 감지", "관리자 해제")
+                self.ir.restart()
+                self._clear_fire("관리자 해제")
                 self._notify()
             return self.snapshot()
 
     async def set_threshold(self, threshold: int) -> dict:
         async with self.lock:
             if threshold != self.ir.threshold:
-                if self.fire:
-                    raise HTTPException(409, "화재 확정 중에는 경계값을 바꿀 수 없습니다.")
-                self.store.save_settings(threshold, self.fire)
+                # 경보 중에는 최신 측정값을 새 경계값과 비교한다. 센서 신호가 없으면 경보를 유지한다.
+                cleared = self.fire and self.ir.fresh(self.clock()) and self.ir.latest < threshold
+                self.store.save_settings(threshold, self.fire and not cleared)
+                self.fire_save_retry = None
                 self.ir.threshold = threshold
-                self.ir.invalidate()
+                self.ir.restart()
                 self._event("fire.threshold", "화재 경계값 변경", "적외선 센서",
                             "관리자 설정", threshold=threshold)
+                if cleared:
+                    self._clear_fire("경계값 변경")
                 self._notify()
             return self.ir.state(self.clock())
 
@@ -327,7 +344,7 @@ class Floor1:
                 self._notify()
 
     async def tick(self):
-        """측정 누락과 서보 응답 지연을 감시하고 미개방 비상문은 재시도한다."""
+        """측정 누락과 서보 응답 지연을 감시하고 미개방 비상문은 재시도한다. 카드로 연 출입문은 닫는다."""
         async with self.lock:
             self._expire_registration()
             now = self.clock()
@@ -345,8 +362,11 @@ class Floor1:
                     _, color, command_id = door.led_retry
                     await self._led(key, color, command_id)
                     self._notify()
+            if self.connected and self.close_at is not None and now >= self.close_at:
+                await self._move("entrance", "close", "auto")
+                self._notify()
             exit_door = self.doors["emergency"]
-            if (self.connected and self.fire and not exit_door.pending
+            if (self.connected and self.fire and not self.exit_held and not exit_door.pending
                     and exit_door.position != "open" and now >= self.retry_at):
                 await self._open_exit()
                 self._notify()

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { doorFailure, doorRequest, doorValues } from '../src/features/floor1/door/door.js';
-import { fireRequest, fireValues, recordInfrared, withInfrared } from '../src/features/floor1/fire/fire.js';
+import { chartSegments, fireRequest, fireValues, recordInfrared } from '../src/features/floor1/fire/fire.js';
 import { accessValue, cardChanges, mergeCards } from '../src/features/floor1/rfid/cards.js';
 import { createReader } from '../src/features/floor1/rfid/reader.js';
 import { applyFrame, initialState, isOnline, mergeEvents, statusText } from '../src/features/floor1/server/state.js';
@@ -21,6 +21,9 @@ test('문은 장치가 응답한 위치만 표시하고 기존 버튼을 서보 
   assert.equal(doorValues(snapshot(), confirmed).emergencyDoor, true);
   assert.equal(doorValues(snapshot({ doors: { entrance: door('closed'), emergency: door('closed') } }), confirmed).emergencyDoor, false);
   assert.equal(doorValues(snapshot({ fire: true })).exitTarget, true);
+  assert.deepEqual([doorValues(snapshot()).autoClose, doorValues(snapshot({ auto_close: true })).autoClose], [false, true]);
+  const held = { fire: true, exit_held: true, doors: { entrance: door('closed'), emergency: door('closed') } };
+  assert.equal(doorValues(snapshot(held)).exitTarget, false);
   assert.deepEqual(doorRequest('closeExit'), ['doors/emergency', { method: 'POST', body: { action: 'close' } }]);
   assert.equal(doorFailure({ type: 'door.failed', door: 'emergency', reason: '시간 초과' }), '비상문 동작 실패 · 시간 초과');
   assert.equal(doorFailure({ type: 'door.confirmed', door: 'emergency' }), '');
@@ -35,12 +38,20 @@ test('센서값 0과 미수신을 구분하고 시연 수치는 실제 화재 �
   assert.equal(fireRequest('fire', undefined, true)[0], 'fire/reset');
 });
 
-test('적외선 그래프는 분별 마지막 실측값을 최근 한 시간만 유지한다', () => {
-  const recorded = recordInfrared({}, [{ at: 0, value: 1 }, { at: 61 * 60000, value: 2 }, { at: 61 * 60000 + 9, value: 3 }]);
-  assert.deepEqual(recorded, { 61: 3 });
-  const history = withInfrared([{ at: 0, values: { infrared: 218, lux: 5 } }, { at: 61 * 60000, values: { infrared: 218 } }], recorded);
-  assert.deepEqual(history.map(point => point.values.infrared), [undefined, 3]);
-  assert.equal(history[0].values.lux, 5);
+test('적외선 실측값은 초마다 하나씩 최근 10분만 시간순으로 유지한다', () => {
+  const live = recordInfrared([], [{ at: 700000, value: 3, threshold: 650 }]);
+  const merged = recordInfrared(live, [{ at: 0, value: 1 }, { at: 100000, value: 2 }, { at: 700000, value: 3 }]);
+  assert.deepEqual(merged, [{ at: 100000, value: 2 }, { at: 700000, value: 3 }]);
+  assert.deepEqual(recordInfrared(merged, [{ at: 700900, value: 4 }]).at(-1), { at: 700900, value: 4 });
+});
+
+test('적외선 그래프는 선택한 시간만 그리고 신호가 끊긴 구간은 잇지 않는다', () => {
+  const points = [0, 50, 51, 55, 56, 60].map(second => ({ at: second * 1000, value: second }));
+  const values = duration => chartSegments(points, duration).segments.map(part => part.map(point => point.value));
+  assert.deepEqual(values(10000), [[50, 51], [55, 56], [60]]);
+  assert.deepEqual(values(60000), [[0], [50, 51], [55, 56], [60]]);
+  assert.equal(chartSegments(points, 10000).start, 50000);
+  assert.deepEqual(chartSegments([], 10000).segments, []);
 });
 
 test('서버에 있는 카드만 승인 상태로 표시하고 바뀐 카드만 서버에 보낸다', () => {

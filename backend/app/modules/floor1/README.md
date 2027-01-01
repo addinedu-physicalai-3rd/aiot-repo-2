@@ -44,7 +44,7 @@ MQTT_HOST=127.0.0.1 python -m uvicorn app.modules.floor1.main:create_app --facto
 | --- | --- |
 | GET `/status` | MQTT 연결, 문 위치와 진행 중인 명령, LED 명령, 화재 상태와 최근 센서값 |
 | POST `/doors/entrance` | 출입문에 `{"action":"open"}` 또는 `{"action":"close"}` 전송 |
-| POST `/doors/emergency` | 비상문에 같은 형식으로 전송. 화재 중 닫기는 409 |
+| POST `/doors/emergency` | 비상문에 같은 형식으로 전송. 화재 중에도 닫을 수 있고, 닫으면 그 경보에서는 자동으로 다시 열지 않음 |
 | GET `/events?limit=100` | 최근 이벤트부터 반환. 1~500개 |
 | POST `/rfid/registrations` | 등록 버튼 클릭 시 빈 본문으로 요청. 반환된 `id`로 등록 창 연결 |
 | GET `/rfid/registrations/{id}` | 등록 대기 또는 감지된 UID 확인 |
@@ -53,10 +53,10 @@ MQTT_HOST=127.0.0.1 python -m uvicorn app.modules.floor1.main:create_app --facto
 | GET `/cards` | 출입이 승인된 카드의 `{uid,name}` 목록 |
 | PUT `/cards/{uid}` | `{"name":"홍길동"}`으로 카드 승인 또는 이름 변경 |
 | DELETE `/cards/{uid}` | 카드 삭제 |
-| PUT `/fire/threshold` | `{"threshold":650}`. 허용 범위는 1~1023, 초기값은 650 |
+| PUT `/fire/threshold` | `{"threshold":650}`. 허용 범위는 1~1023, 초기값은 650. 경보 중에 바꾸면 최신 센서값이 새 경계값 미만일 때 경보를 해제하고, 아니면 유지 |
 | GET `/fire/history` | 최근 60분간 초당 마지막 `{at,value,threshold}` 목록을 시간순으로 반환 |
 | POST `/fire/confirm` | 관리자가 즉시 화재를 확정하고 비상문 개방 요청 |
-| POST `/fire/reset` | 경계값 미만의 최신 센서값이 있을 때 경보만 해제. 문 닫기는 별도 명령 |
+| POST `/fire/reset` | 센서값이 경계값 이상이어도 경보 해제. 계속 이상이면 10초를 처음부터 다시 세어 재경보. 센서 신호가 없으면 409. 문 닫기는 별도 명령 |
 
 문 제어의 HTTP 202 응답은 명령 접수 단계다. 응답의 `command_id`에 해당하는 `door.confirmed` 또는 `door.failed` 이벤트를 확인한다. 같은 문에 대한 동시 명령은 409, MQTT 미연결 또는 전송 실패는 503을 반환한다.
 
@@ -81,12 +81,13 @@ MQTT_HOST=127.0.0.1 python -m uvicorn app.modules.floor1.main:create_app --facto
 | 구독 | `command/led` | `{"command_id":"cmd-301","door":"entrance","color":"green"}` |
 
 - UID는 4·7·10바이트 16진수다. 등록된 카드는 출입문 개방을 요청하고, 미등록 카드에는 빨간 LED 명령을 보낸다.
-- `door`는 `entrance` 또는 `emergency`, `trigger`는 `rfid`, `manual`, `fire` 중 하나다. `scan_id`는 RFID 요청에만 붙는다. 펌웨어가 문별로 `open`과 `close`를 실제 서보 각도로 변환한다.
+- `door`는 `entrance` 또는 `emergency`, `trigger`는 `rfid`, `manual`, `fire`, `auto`(자동 닫힘) 중 하나다. `scan_id`는 RFID 요청에만 붙는다. 펌웨어가 문별로 `open`과 `close`를 실제 서보 각도로 변환한다.
 - 같은 명령 재수신 시 토픽과 `command_id`를 함께 비교한다. 서보와 LED 명령이 같은 ID를 공유할 수 있다. 화재 개방 명령은 앞선 닫기 명령에 우선한다.
 - 서보 동작 후 실제 위치를 확인하고 5초 이내에 같은 `command_id`로 `open`, `closed`, `failed` 중 하나를 응답한다. 서보에 각도를 썼다는 사실만으로 개방 성공을 보고하지 않는다.
+- 등록된 카드로 연 출입문은 장치가 `open`을 응답하고 3초 뒤에 `auto` 닫기 명령을 보낸다. 그 전에 다시 태그하면 3초를 다시 센다. 관리자가 연 문은 자동으로 닫지 않는다. 대기 중이면 `/status`의 `auto_close`가 true다.
 - 확인된 개방은 초록 LED, 닫힘은 소등이다. RFID 개방 실패·무응답은 빨간 LED다. 색상은 `green`, `red`, `off`이며 `led_command`는 마지막 발행 결과다. 별도 LED 실측값은 없다.
 - 적외선은 0~1023 정수로 초당 한 번 발행한다. 경계값 이상인 고유 측정값이 10초 이상 이어지면 화재를 확정한다. 경계값 미만, 수신 간격 2.5초 초과, 연결 단절 또는 경계값 변경 시 시간을 다시 센다.
-- 확정된 화재는 자동 해제되지 않는다. 비상문 개방 실패나 무응답은 3초 후 재시도하며, 재접속 시에도 개방을 다시 요청한다. 실제 설비 검증은 별도로 필요하다.
+- 확정된 화재는 센서값이 내려가도 자동 해제되지 않으며, 관리자가 해제하거나 경계값을 센서값보다 높게 바꿔야 해제된다. 비상문 개방 실패나 무응답은 3초 후 재시도하며, 재접속 시에도 개방을 다시 요청한다. 경보 중 관리자가 비상문을 닫으면(`/status`의 `exit_held`) 다시 열기를 누르거나 새 경보가 확정될 때까지 재시도하지 않는다. 이 표시는 메모리에만 있어 서버를 재시작하면 비상문을 다시 연다. 실제 설비 검증은 별도로 필요하다.
 
 ## 테스트
 

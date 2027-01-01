@@ -113,10 +113,15 @@ class Floor1ApiTest(TestCase):
             self.assertEqual(self.client.get(BASE + "/fire/history").json(), [
                 {"at": frame["data"]["at"], "value": 810, "threshold": 780}])
         self.assertTrue(self.client.post(BASE + "/fire/confirm").json()["fire"])
-        self.assertEqual(self.client.post(BASE + "/doors/emergency", json={"action": "close"}).status_code, 409)
-        self.assertEqual(self.client.post(BASE + "/fire/reset").status_code, 409)
-        self.send("infrared", event_id="ir2", value=300)
+        opening = self.publish.await_args.args[1]
+        self.send("door", event_id="d1", door="emergency", command_id=opening["command_id"], position="open")
+        self.assertEqual(self.client.post(BASE + "/doors/emergency", json={"action": "close"}).status_code, 202)
+        self.assertTrue(self.client.get(BASE + "/status").json()["exit_held"])
+        # 센서값이 아직 경계값 이상이어도 해제한다.
         self.assertFalse(self.client.post(BASE + "/fire/reset").json()["fire"])
+        self.client.post(BASE + "/fire/confirm")
+        self.assertEqual(self.client.put(BASE + "/fire/threshold", json={"threshold": 820}).status_code, 200)
+        self.assertFalse(self.client.get(BASE + "/status").json()["fire"])
 
     def test_registration_cancel(self):
         rid = self.client.post(REG).json()["id"]

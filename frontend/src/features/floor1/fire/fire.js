@@ -1,4 +1,11 @@
-const minute = at => Math.floor(at / 60000);
+// 화재 그래프에서 고를 수 있는 시간. 마지막 항목만큼 실측값을 보관한다.
+export const chartRanges = [
+  { seconds: 10, label: '10초' },
+  { seconds: 60, label: '1분' },
+  { seconds: 600, label: '10분' },
+];
+const KEEP_MS = chartRanges.at(-1).seconds * 1000;
+const GAP_MS = 2500;  // 서버가 센서 신호 없음으로 판단하는 간격과 같다.
 
 // 경계값 저장과 화재 확정·해제를 서버 요청으로 바꾼다.
 export function fireRequest(action, value, fire) {
@@ -19,15 +26,24 @@ export function fireValues(snapshot, irTest) {
   };
 }
 
-// 분마다 마지막 실측값만 남겨 기존 60분 그래프와 같은 간격을 사용한다.
+// 서버 이력과 실시간 값을 초마다 하나로 합치고 최근 10분만 시간순으로 남긴다.
 export function recordInfrared(current, points) {
-  const next = { ...current };
-  for (const { at, value } of points) next[minute(at)] = value;
-  const oldest = Math.max(...Object.keys(next).map(Number)) - 60;
-  return Object.fromEntries(Object.entries(next).filter(([key]) => Number(key) >= oldest));
+  const seconds = new Map();
+  for (const { at, value } of [...current, ...points]) seconds.set(Math.floor(at / 1000), { at, value });
+  const next = [...seconds.values()].sort((a, b) => a.at - b.at);
+  return next.filter(point => point.at >= next.at(-1).at - KEEP_MS);
 }
 
-// 시연용 이력에서 적외선 값만 실측으로 바꾸고, 측정하지 않은 구간은 비워 둔다.
-export function withInfrared(history, infrared) {
-  return history.map(point => ({ ...point, values: { ...point.values, infrared: infrared[minute(point.at)] } }));
+// 마지막 측정 시각을 오른쪽 끝으로 두고, 신호가 끊긴 구간에서는 선을 나눈다.
+export function chartSegments(points, duration) {
+  const start = (points.at(-1)?.at ?? 0) - duration;
+  const segments = [];
+  let previous = -Infinity;
+  for (const point of points) {
+    if (point.at < start) continue;
+    if (point.at - previous > GAP_MS) segments.push([]);
+    segments.at(-1).push(point);
+    previous = point.at;
+  }
+  return { start, segments };
 }

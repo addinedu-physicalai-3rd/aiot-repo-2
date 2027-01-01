@@ -1,0 +1,3 @@
+.ir-range { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0; color: var(--muted); font-size: 13px; }
+.ir-range select { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: white; color: #213c2f; font: 13px system-ui; cursor: pointer; }
+.ir-range select:focus-visible { outline: 2px solid #ca943b; outline-offset: 2px; }

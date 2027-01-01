@@ -1,7 +1,7 @@
 import { doorNames } from '../door/door.js';
 import { recordInfrared } from '../fire/fire.js';
 
-export const initialState = { phase: 'connecting', snapshot: null, events: [], infrared: {} };
+export const initialState = { phase: 'connecting', snapshot: null, events: [], infrared: [] };
 
 // 이력과 실시간 이벤트를 합치고, 이미 받은 이벤트는 한 번만 남긴다.
 export function mergeEvents(current, incoming) {

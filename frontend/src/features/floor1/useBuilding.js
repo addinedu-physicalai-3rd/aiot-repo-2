@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBuilding as useDemo } from '../../hooks/useBuilding';
 import { doorCommands, doorFailure, doorRequest, doorValues } from './door/door';
-import { fireRequest, fireValues, recordInfrared, withInfrared } from './fire/fire';
+import { fireRequest, fireValues, recordInfrared } from './fire/fire';
 import { accessValue, pullCards, pushCards } from './rfid/cards';
 import { createReader } from './rfid/reader';
 import { request } from './server/api';
 import { applyFrame, initialState, isOnline, mergeEvents, statusText } from './server/state';
 import { openStream } from './server/stream';
 
-const reasons = { manual: '관리자 수동 조작', rfid: 'RFID 인증 승인', fire: '화재 확정' };
+const reasons = { manual: '관리자 수동 조작', rfid: 'RFID 인증 승인', fire: '화재 확정', auto: '자동 닫힘' };
 const floor1Event = event => /출입문|비상문|화재|적외선/.test(event.source);
 
 // 기존 useBuilding 대신 사용한다. 출입문, 비상문, 화재, RFID는 실제 장치에 연결하고 나머지는 기존 시연을 유지한다.
@@ -79,7 +79,7 @@ export function useBuilding() {
     ...demo.data,
     at: Math.max(demo.data.at, live.snapshot?.infrared.at ?? 0),
     values: { ...demo.data.values, ...doorValues(online, live.events), ...fireValues(online, irTest), access: accessValue(live.events) },
-    history: withInfrared(demo.data.history, live.infrared),
+    infrared: live.infrared,
     events: [
       ...live.events.map(event => ({ ...event, reason: reasons[event.reason] ?? event.reason })),
       ...demo.data.events.filter(event => !floor1Event(event)),

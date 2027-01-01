@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
 
-from app.modules.floor1.service import ACK_SECONDS, REGISTRATION_SECONDS, RETRY_SECONDS, Floor1
+from app.modules.floor1.service import ACK_SECONDS, AUTO_CLOSE_SECONDS, REGISTRATION_SECONDS, RETRY_SECONDS, Floor1
 from app.modules.floor1.store import Store
 
 UID = "041AC037"
@@ -86,6 +86,59 @@ class Floor1ServiceTest(IsolatedAsyncioTestCase):
         await self.reply(cmd, "failed")
         self.assertEqual([c["color"] for c in self.commands("led")], ["green"])
         self.assertEqual(self.floor.snapshot()["doors"]["entrance"]["position"], "open")
+
+    async def test_card_opened_door_closes_after_three_seconds(self):
+        self.db.register(UID, "담당자")
+        await self.scan(1)
+        self.now = 2  # 태그 시각이 아니라 열림을 확인한 시각부터 센다.
+        await self.reply(self.commands("servo")[-1], "open")
+        self.assertEqual(self.commands("led")[-1]["color"], "green")
+        self.assertTrue(self.floor.snapshot()["auto_close"])
+        self.now = 2 + AUTO_CLOSE_SECONDS - 0.1
+        await self.floor.tick()
+        self.assertEqual(len(self.commands("servo")), 1)
+        self.now = 2 + AUTO_CLOSE_SECONDS
+        await self.floor.tick()
+        await self.floor.tick()
+        opening, closing = self.commands("servo")
+        self.assertEqual((closing["door"], closing["action"], closing["trigger"]), ("entrance", "close", "auto"))
+        await self.reply(closing, "closed")
+        self.assertEqual(self.commands("led")[-1], {"door": "entrance", "color": "off", "command_id": closing["command_id"]})
+        self.assertFalse(self.floor.snapshot()["auto_close"])
+
+    async def test_auto_close_restarts_on_tag_and_ignores_manual_open(self):
+        self.db.register(UID, "담당자")
+        await self.scan(1)
+        await self.reply(self.commands("servo")[-1], "open")
+        self.now = 2
+        await self.scan(2)
+        await self.reply(self.commands("servo")[-1], "open")
+        self.now = 4
+        await self.floor.tick()
+        self.assertEqual(len(self.commands("servo")), 2)
+        self.now = 5
+        await self.floor.tick()
+        self.assertEqual(self.commands("servo")[-1]["trigger"], "auto")
+        await self.scan(3)  # 닫히는 중에 태그하면 다시 연다.
+        self.assertEqual(self.commands("servo")[-1]["trigger"], "rfid")
+        await self.reply(self.commands("servo")[-1], "open")
+        await self.reply(await self.floor.command("entrance", "open"), "open")
+        count = len(self.commands("servo"))
+        self.now = 30
+        await self.floor.tick()
+        self.assertEqual(len(self.commands("servo")), count)
+
+    async def test_auto_close_waits_for_reconnect(self):
+        self.db.register(UID, "담당자")
+        await self.scan(1)
+        await self.reply(self.commands("servo")[-1], "open")
+        await self.floor.set_connected(False)
+        self.now = 10
+        await self.floor.tick()
+        self.assertEqual(len(self.commands("servo")), 1)
+        await self.floor.set_connected(True)
+        await self.floor.tick()
+        self.assertEqual(self.commands("servo")[-1]["trigger"], "auto")
 
     async def test_denied_position_failure_or_timeout_turns_red(self):
         self.db.register(UID, "담당자")
@@ -196,16 +249,92 @@ class Floor1ServiceTest(IsolatedAsyncioTestCase):
         self.assertFalse(self.commands("led"))
         await self.reply(cmd, "open")
         self.assertEqual(self.commands("led")[-1]["color"], "green")
-        with self.assertRaises(HTTPException):
-            await self.floor.fire_control("reset")
-        with self.assertRaises(HTTPException):
-            await self.floor.set_threshold(800)
         await self.sample(30, 400)
-        with self.assertRaises(HTTPException):
-            await self.floor.command("emergency", "close")
+        self.assertTrue(self.floor.fire)
         await self.floor.fire_control("reset")
         self.assertEqual(self.db.settings(), (700, False))
         self.assertEqual(self.commands("servo"), [cmd])
+
+    async def alarm(self, value=700):
+        """0초부터 경계값 이상을 보내 10초에 경보를 울리고 비상문을 연다."""
+        for second in range(11):
+            await self.sample(second, value)
+        self.assertTrue(self.floor.fire)
+        await self.reply(self.commands("servo")[-1], "open")
+
+    async def test_reset_above_threshold_counts_ten_seconds_again(self):
+        await self.alarm()
+        await self.floor.fire_control("reset")
+        self.assertFalse(self.floor.fire)
+        self.assertEqual(self.db.settings(), (650, False))
+        self.assertEqual(self.floor.snapshot()["infrared"]["above_ms"], 0)
+        for second in range(11, 21):
+            await self.sample(second, 700)
+        self.assertFalse(self.floor.fire)
+        await self.sample(21, 700)
+        self.assertTrue(self.floor.fire)
+        self.now = 30  # 센서 신호가 끊기면 해제하지 않는다.
+        with self.assertRaises(HTTPException) as stale:
+            await self.floor.fire_control("reset")
+        self.assertEqual(stale.exception.status_code, 409)
+        self.assertTrue(self.floor.fire)
+
+    async def test_threshold_change_during_alarm_keeps_or_clears_it(self):
+        await self.alarm()
+        for threshold in (600, 700):  # 측정값과 같아도 경계값 이상이다.
+            await self.floor.set_threshold(threshold)
+            self.assertTrue(self.floor.fire)
+            self.assertEqual(self.db.settings(), (threshold, True))
+        opened = len(self.commands("servo"))
+        await self.floor.set_threshold(701)
+        self.assertFalse(self.floor.fire)
+        self.assertEqual(self.db.settings(), (701, False))
+        self.assertEqual([e["type"] for e in self.db.events(2)], ["fire.reset", "fire.threshold"])
+        for second in range(11, 25):
+            await self.sample(second, 700)
+            await self.floor.tick()
+        self.assertFalse(self.floor.fire)
+        self.assertEqual(len(self.commands("servo")), opened)
+
+    async def test_threshold_change_without_signal_keeps_alarm(self):
+        await self.alarm()
+        self.now = 20
+        await self.floor.set_threshold(900)
+        self.assertTrue(self.floor.fire)
+        self.assertEqual(self.db.settings(), (900, True))
+
+    async def test_admin_can_close_exit_during_alarm(self):
+        await self.alarm()
+        await self.reply(await self.floor.command("emergency", "close"), "closed")
+        count = len(self.commands("servo"))
+        for second in range(11, 31):  # 경보가 계속돼도 다시 열지 않는다.
+            await self.sample(second, 700)
+            await self.floor.tick()
+        await self.floor.set_connected(False)
+        await self.floor.set_connected(True)
+        self.assertEqual(len(self.commands("servo")), count)
+        self.assertTrue(self.floor.fire)
+        await self.reply(await self.floor.command("emergency", "open"), "open")
+        self.assertFalse(self.floor.exit_held)
+        await self.reply(await self.floor.command("emergency", "close"), "closed")
+        await self.sample(31, 700)
+        await self.floor.fire_control("reset")
+        count = len(self.commands("servo"))
+        for second in range(32, 43):  # 새 경보에서는 다시 자동으로 연다.
+            await self.sample(second, 700)
+        self.assertEqual(len(self.commands("servo")), count + 1)
+        self.assertEqual(self.commands("servo")[-1]["trigger"], "fire")
+
+    async def test_failed_close_request_does_not_stop_reopening(self):
+        await self.alarm()
+        self.mqtt.publish.side_effect = ConnectionError()
+        with self.assertRaises(HTTPException):
+            await self.floor.command("emergency", "close")
+        self.mqtt.publish.side_effect = None
+        self.assertFalse(self.floor.exit_held)
+        self.now += RETRY_SECONDS
+        await self.floor.tick()
+        self.assertEqual(self.commands("servo")[-1]["action"], "open")
 
     async def test_fire_supersedes_close_and_retries_after_failure_or_restart(self):
         closing = await self.floor.command("emergency", "close")

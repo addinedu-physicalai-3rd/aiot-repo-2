@@ -25,9 +25,9 @@ export function doorValues(snapshot, events = []) {
   const emergency = position('emergency');
   return {
     door: position('entrance') === true,
-    autoClose: false,
+    autoClose: snapshot?.auto_close ?? false,
     emergencyDoor: emergency,
-    exitTarget: snapshot?.fire ? true : emergency,
+    exitTarget: snapshot?.fire && !snapshot.exit_held ? true : emergency,
     exitLed: snapshot ? snapshot.doors.emergency.led_command === 'green' : null,
   };
 }

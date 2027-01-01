@@ -7,15 +7,23 @@ const file = name => normalizePath(path.resolve(import.meta.dirname, name));
 const demoHook = file('src/hooks/useBuilding.js');
 const floor1Hook = file('src/features/floor1/useBuilding.js');
 
-// 실제로 동작하는 버튼에 남은 시연용 안내 문구만 바꾼다.
+// 시연용 안내 문구, 경보 중 비상문 닫기 제한, 적외선 그래프만 바꾼다.
 const texts = {
   [file('src/pages/Fire.jsx')]: [
+    ["import EmergencyExit from '../components/EmergencyExit';",
+      "import EmergencyExit from '../components/EmergencyExit';\nimport Floor1Chart from '../features/floor1/fire/InfraredChart';"],
+    ['<InfraredChart data={data}/>', '<Floor1Chart data={data}/>'],
+    ['1층 · 최근 60분', '1층 · 실시간'],
     ['아두이노 명령 시연', '아두이노 명령'],
     ['실제 장치에는 전송되지 않습니다.', '화재를 확정하면 실제 비상문이 열립니다. 경보를 해제해도 자동으로 닫히지 않습니다.'],
   ],
   [file('src/pages/Door.jsx')]: [
     ['카드 태그 시연', '실제 출입문 열기'],
-    ['카드로 열면 4초 뒤에 닫힙니다.', '버튼을 누르면 실제 서보가 움직입니다. 문은 자동으로 닫히지 않습니다.'],
+    ['카드로 열면 4초 뒤에 닫힙니다.', '버튼을 누르면 실제 서보가 움직입니다. 등록된 카드로 열면 3초 뒤에 자동으로 닫힙니다.'],
+  ],
+  [file('src/components/EmergencyExit.jsx')]: [
+    ['disabled={!isOpen || values.fire}', 'disabled={!isOpen}'],
+    ['화재 경보 중에는 비상문을 열어 둡니다.', '경보 중에 닫으면 이번 경보에서는 자동으로 다시 열리지 않습니다.'],
   ],
   [file('src/pages/Overview.jsx')]: [["'카드 태그 시연'", "'출입문 열기'"]],
   [file('src/pages/Registry.jsx')]: [

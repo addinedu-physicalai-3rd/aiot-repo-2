@@ -18,6 +18,10 @@ class Infrared:
     def invalidate(self) -> None:
         self.last_at = self.high_since = None
 
+    def restart(self) -> None:
+        """최근 측정값은 유지하고 경계값을 넘은 시간만 0초부터 다시 센다."""
+        self.high_since = None
+
     def fresh(self, now: float) -> bool:
         return self.last_at is not None and now - self.last_at <= self.MAX_GAP
 
