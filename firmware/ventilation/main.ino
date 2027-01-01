@@ -44,7 +44,7 @@ const char* WIFI_PASSWORD = "201class2!";
 // 3. MQTT Broker 접속 정보
 // ==========================================
 const char* MQTT_HOST = "192.168.0.13";  // port mapping
-const int MQTT_PORT = 1883;cd ..
+const int MQTT_PORT = 1883;
 
 
 // MQTT Broker에 접속하는 ESP32 장치별로 고유한 클라이언트 ID를 설정한다. 
